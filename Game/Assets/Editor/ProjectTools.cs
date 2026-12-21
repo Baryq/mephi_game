@@ -1,0 +1,34 @@
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using System.IO;
+
+public static class ProjectTools
+{
+    const string ScenePath = "Assets/Scenes/Campus.unity";
+
+    [MenuItem("Last Lecture/Prepare campus scene")]
+    public static void Prepare()
+    {
+        Directory.CreateDirectory("Assets/Scenes");
+        var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+        EditorSceneManager.SaveScene(scene,ScenePath);
+        EditorBuildSettings.scenes=new [] {new EditorBuildSettingsScene(ScenePath,true)};
+        AssetDatabase.SaveAssets();
+        Debug.Log("Campus scene prepared. Press Play to generate the campus.");
+    }
+
+    [MenuItem("Last Lecture/Build Windows")]
+    public static void BuildWindows()
+    {
+        if(!File.Exists(ScenePath)) Prepare();
+        Directory.CreateDirectory("Builds/Windows");
+        var result=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+            scenes=new [] {ScenePath}, locationPathName="Builds/Windows/LastLecture.exe",
+            target=BuildTarget.StandaloneWindows64, options=BuildOptions.None
+        });
+        if(result.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)
+            throw new System.Exception("Windows build failed: "+result.summary.result);
+    }
+}
