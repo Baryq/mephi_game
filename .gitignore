@@ -29,6 +29,11 @@ __pycache__/
 /.frames/
 /CompileCheck/
 /source/
+/MainCampusBuildProject/
 
 # Distribution archive generated from Game
 /LastLecture_Unity_6.7.zip
+
+# Local Unity exports and build logs
+/LastLecture_*.zip
+/*.log

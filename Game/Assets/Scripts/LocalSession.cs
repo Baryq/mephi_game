@@ -126,13 +126,34 @@ namespace LastLecture
             if(host) Broadcast("E|"+entry,null);
             else if(upstream!=null) upstream.Send("E|"+entry);
         }
+        public void PublishVoice(string data)
+        {
+            if(host) Broadcast("V|0|"+data,null);
+            else upstream?.Send("V|"+data);
+        }
+        public Transform Avatar(int id) => avatars.TryGetValue(id,out var avatar) && avatar ? avatar.transform : null;
         void Broadcast(string line,Peer except)
         {
             foreach(var p in peers) if(p!=except) p.Send(line);
         }
         void Receive(Peer p,string line)
         {
-            if(line.StartsWith("E|",StringComparison.Ordinal))
+            if(line.StartsWith("V|",StringComparison.Ordinal))
+            {
+                if(host)
+                {
+                    string data=line.Substring(2);
+                    CampusGame.Instance.GetComponent<VoiceChat>().Receive(p.Id,data);
+                    Broadcast("V|"+p.Id+"|"+data,p);
+                }
+                else
+                {
+                    int split=line.IndexOf('|',2);
+                    if(split>2 && int.TryParse(line.Substring(2,split-2),out int id))
+                        CampusGame.Instance.GetComponent<VoiceChat>().Receive(id,line.Substring(split+1));
+                }
+            }
+            else if(line.StartsWith("E|",StringComparison.Ordinal))
             {
                 string entry=line.Substring(2);
                 CampusGame.Instance.Replay(entry);
@@ -173,6 +194,7 @@ namespace LastLecture
         }
         void RemoveAvatar(int id)
         {
+            if(CampusGame.Instance) CampusGame.Instance.GetComponent<VoiceChat>()?.Remove(id);
             if(avatars.TryGetValue(id,out GameObject g)) { if(g) Destroy(g); avatars.Remove(id); }
         }
         void Update()
