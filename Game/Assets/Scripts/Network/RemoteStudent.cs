@@ -7,6 +7,7 @@ namespace LastLecture
         public StudentPose Pose { get; private set; }
         public Vector3 Feet => transform.position;
         public int Id { get; private set; }
+        internal Footsteps Steps { get; private set; }
         public float Progress => progress;
         Transform model,torso;
         readonly Transform[] arms=new Transform[2], legs=new Transform[2], elbows=new Transform[2], knees=new Transform[2];
@@ -17,6 +18,7 @@ namespace LastLecture
         internal void Initialize(int id)
         {
             Id=id;
+            Steps=gameObject.AddComponent<Footsteps>();
             model=new GameObject("Студент").transform;
             model.SetParent(transform,false);
             var coat=Make(Color.HSVToRGB(.48f+id*.058f,.57f,.44f));
@@ -81,8 +83,10 @@ namespace LastLecture
             bool locker=Pose==StudentPose.Enter || Pose==StudentPose.Leave;
             float squat=locker?(Pose==StudentPose.Enter?progress:1-progress):brace || Pose==StudentPose.Duck?1:tuck;
             bend=Mathf.Lerp(bend,squat*(brace?1-progress*.55f:1),k);
-            model.localPosition=Vector3.down*(.46f*bend)-Vector3.forward*(.15f*bend);
-            torso.localRotation=Quaternion.Euler(46*bend+9*speed,0,0);
+            bool prone=Pose==StudentPose.UnderDesk;
+            model.localRotation=prone?Quaternion.Euler(90,0,0):Quaternion.identity;
+            model.localPosition=prone?new Vector3(0,.32f,-.89f):Vector3.down*(.46f*bend)-Vector3.forward*(.15f*bend);
+            torso.localRotation=Quaternion.Euler(Pose==StudentPose.Hold?14:46*bend+9*speed,0,0);
             for(int i=0;i<2;i++)
             {
                 float s=i==0?1:-1;
@@ -90,7 +94,7 @@ namespace LastLecture
                 float step=climb?s*Mathf.Sin(progress*44):0;
                 float thigh=Pose==StudentPose.Jump?-46+s*19:climb?-38+step*28:a-66*bend;
                 float knee=Pose==StudentPose.Jump?70:climb?51-step*32:112*bend+Mathf.Max(0,a);
-                float arm=climb?-125-step*30:brace?-91-39*progress:locker?-98: vault?-92+27*tuck:
+                float arm=Pose==StudentPose.Hold?-87:climb?-125-step*30:brace?-91-39*progress:locker?-98: vault?-92+27*tuck:
                     Pose==StudentPose.Carry?-38:Pose==StudentPose.Repair?-68+s*12*Mathf.Sin(Time.time*6):-a;
                 float elbow=brace?-63:climb?-25:Pose==StudentPose.Carry?-47:-16;
                 legs[i].localRotation=Quaternion.Euler(thigh,0,0);
@@ -133,6 +137,13 @@ namespace LastLecture
             for(int i=0;i<2;i++)
             {
                 float s=i==0?-1:1,u=Mathf.Sin(Mathf.PI*phase);
+                if(pose==StudentPose.Hold)
+                {
+                    arms[i].gameObject.SetActive(true);
+                    arms[i].localPosition=new Vector3(s*.19f,-.09f+.012f*s*phase*Mathf.Sin(Time.time*26),.34f);
+                    arms[i].localRotation=Quaternion.Euler(-28,-s*12,0);
+                    continue;
+                }
                 bool climbing=pose==StudentPose.Climb && phase<.73f;
                 bool door=pose==StudentPose.Enter || pose==StudentPose.Leave;
                 float stroke=climbing?s*Mathf.Sin(phase*44):0;

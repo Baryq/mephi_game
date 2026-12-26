@@ -55,7 +55,20 @@ namespace LastLecture
                     if(large) { Auditorium(w,d); target=Vector3.zero; }
                     else target=Seats(breadth,length,lateral);
                     if(hasBook && r.Number==book.Number)
-                        Action("Notebook",target,V(.35f,.08f,.48f),red,"book",building+"-"+level);
+                    {
+                        var notebook=Action("Notebook",target,V(.35f,.08f,.48f),red,"book",building+"-"+level);
+                        if(b && level==0)
+                        {
+                            RollRoom=r.Number;
+                            RollBook=notebook.transform.position;
+                            RollDoor=previous.MultiplyPoint3x4(V(0,0,-d/2));
+                            GlassField(previous,V(-.36f,.04f,-d/2+1.33f));
+                            GlassField(previous,V(.53f,.04f,-d/2+3.95f));
+                            GlassField(previous,V(.46f,.04f,-d/2-1.6f));
+                            GlassField(previous,V(-3.1f,.04f,-d/2-1.8f));
+                            GlassField(previous,V(3.2f,.04f,-d/2-1));
+                        }
+                    }
                     if(r.Number==page.Number && !(building==2 && level==1))
                         Action("Loose page",target,V(.28f,.035f,.38f),paper,"page",building+"-page-"+level);
                     frame=previous;
@@ -76,6 +89,22 @@ namespace LastLecture
             }
             root=rooms;
             frame=Matrix4x4.identity;
+        }
+
+        internal static Vector3 RollBook,RollDoor;
+        internal static string RollRoom;
+        internal static readonly List<Vector3> Shards=new List<Vector3>();
+        static void GlassField(Matrix4x4 room,Vector3 p)
+        {
+            var old=frame; frame=room;
+            Shards.Add(frame.MultiplyPoint3x4(p));
+            for(int i=0;i<36;i++)
+            {
+                float a=i*2.4f, rad=.54f*Mathf.Sqrt(i/36f);
+                Detail(p+V(Mathf.Sin(a)*rad,i%4*.002f,Mathf.Cos(a)*rad),
+                    V(.045f+i%3*.02f,.012f,.09f+i%5*.022f),i%4==0?glow:i%2==0?ice:silver,Yaw(i*137));
+            }
+            frame=old;
         }
 
         static void DoorSurround(RoomPlan r,int building,int level,Material roomWall,Material leafMat)

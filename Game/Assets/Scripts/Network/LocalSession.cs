@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System;
 using System.Collections.Generic;
 using System.Collections.Concurrent;
@@ -163,6 +163,11 @@ namespace LastLecture
             else if(line.StartsWith("E|",StringComparison.Ordinal))
             {
                 string entry=line.Substring(2);
+                if(host && (entry.StartsWith("doorOpen|") || entry.StartsWith("doorClosed|")))
+                {
+                    var door=HingedDoor.Find(entry.Split('|')[1]);
+                    if(!door || !door.IsCabinet) return;
+                }
                 CampusGame.Instance.Replay(entry);
                 if(host) Broadcast(line,p);
             }
@@ -176,6 +181,7 @@ namespace LastLecture
                 RemoveAvatar(departed);
             else if(!host && line.StartsWith("I|",StringComparison.Ordinal))
             {
+                LeaveGear(Self);
                 int.TryParse(line.Substring(2),out myId);
                 foreach(string entry in CampusGame.Instance.History) upstream.Send("E|"+entry);
             }

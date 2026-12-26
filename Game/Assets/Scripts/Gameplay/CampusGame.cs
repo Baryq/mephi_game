@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System.Collections.Generic;
 
 namespace LastLecture
@@ -36,6 +36,7 @@ namespace LastLecture
         float yaw=180, pitch, velocity;
         bool crouch;
         CharacterController controller;
+        internal Footsteps Steps { get; private set; }
         readonly HashSet<string> shared = new HashSet<string>();
         readonly List<string> history = new List<string>();
         LocalSession session;
@@ -65,6 +66,7 @@ namespace LastLecture
             Player.position = CampusWorld.MapPoint(new Vector3(0, .15f, 39));
             Player.rotation=Quaternion.Euler(0,yaw,0);
             controller = player.AddComponent<CharacterController>();
+            Steps=player.AddComponent<Footsteps>();
             controller.height = 1.8f; controller.center = new Vector3(0,.9f,0);
             controller.stepOffset = .36f; controller.radius = .32f;
             var cameraObject = new GameObject("First person camera");
@@ -97,12 +99,15 @@ namespace LastLecture
             voice.Initialize(session);
             gameObject.AddComponent<RadiationEffects>().Initialize(this);
             Lock(true);
+            quickCall=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--roll-call")>=0;
+            if(quickCall) ReturnToCall();
             RoomPreviewCapture.StartIfRequested(this);
             StartHudPreview();
         }
 
         void Lock(bool value)
         {
+            ReleaseDoor();
             paused = !value;
             inventory=false;
             KeyProgress=0;
@@ -145,6 +150,12 @@ namespace LastLecture
                 foreach(var a in FindObjectsByType<WorldAction>())
                     if(a.Kind==kind && a.Id==id) Destroy(a.gameObject);
             }
+            else if(kind=="roll") Calling=true;
+            else if(kind=="answered")
+            {
+                Calling=false; Answered=true;
+                Message("Перекличка окончена. Забери тетрадь");
+            }
             else if(kind=="archive") CampusWorld.OpenArchive();
             else if(kind=="doorOpen" || kind=="doorClosed")
             {
@@ -152,18 +163,7 @@ namespace LastLecture
                 shared.Remove(opposite); history.Remove(opposite);
                 HingedDoor.SetState(id,kind=="doorOpen");
             }
-            else if(kind=="flashlightTaken")
-            {
-                foreach(var a in FindObjectsByType<WorldAction>())
-                    if(a.Kind=="flashlight" && a.Id==id) Destroy(a.gameObject);
-            }
-            else if(kind=="batteryTaken")
-            {
-                foreach(var a in FindObjectsByType<WorldAction>(FindObjectsInactive.Include))
-                    if(a.Kind=="battery" && a.Id==id) Destroy(a.gameObject);
-            }
-            else if(kind=="key") { HasKey=true; CampusPatrol.RemoveGuardKey(); }
-            else if(kind=="won") { Won=true; Lock(false); }
+            else if(kind=="won") { Won=true; CloseTablet(); Lock(false); }
             return true;
         }
 
@@ -209,7 +209,13 @@ namespace LastLecture
             if(Charge>=MaxCharge) { Message("Заряд ещё полный"); return; }
             int battery=System.Array.IndexOf(Slots,"Батарейка");
             if(battery<0) { Message("Нужна батарейка"); return; }
-            Slots[battery]=null; Charge=Mathf.Min(MaxCharge,Charge+BatteryCharge); Selected=flashlight; torchOn=true;
+            session.DropGear("Батарейка",true);
+        }
+        internal void BatteryInstalled()
+        {
+            int flashlight=System.Array.IndexOf(Slots,"Фонарик");
+            if(flashlight<0) return;
+            Charge=Mathf.Min(MaxCharge,Charge+BatteryCharge); Selected=flashlight; torchOn=true;
             Message("Батарейка заменена");
         }
 
@@ -236,14 +242,14 @@ namespace LastLecture
         {
             if (!Player || hudPreview) return;
             UpdateFrameCounter();
-            CampusWorld.UpdateLights(Player.position);
+            CampusWorld.UpdateLights(monitor?monitor.transform.position:Player.position);
             if (Won) return;
             if (Input.GetKeyDown(KeyCode.Escape))
             {
-                if(repairing) StopRepair(); else Lock(paused);
+                if(tabletOpen) CloseTablet(); else if(repairing) StopRepair(); else Lock(paused);
                 return;
             }
-            if (Input.GetKeyDown(KeyCode.Tab) && (Playing || inventory) && !Busy && !session.Ladder.Carrying)
+            if (!tabletOpen && Input.GetKeyDown(KeyCode.Tab) && (Playing || inventory) && !Busy && !session.Ladder.Carrying)
             {
                 if(inventory) Lock(true); else OpenInventory();
                 return;
@@ -252,6 +258,7 @@ namespace LastLecture
             {
                 for(int i=0;i<Slots.Length;i++)
                     if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i))) inspected=i;
+                if(Input.GetKeyDown(KeyCode.P)) { Discard(inspected); return; }
                 if(Input.GetKeyDown(KeyCode.C)) { inspected=Slots.Length; ToggleCloak(); }
                 else if(Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Return)) UseInspected();
                 return;
@@ -265,6 +272,8 @@ namespace LastLecture
                 collapsed=true;
                 Message("Радиация 100%. Найди туалет для дезактивации.");
             }
+            Haunting(p);
+            if(TabletInput()) return;
             if(UpdateSpecial()) return;
             yaw += Input.GetAxis("Mouse X") * 2.4f;
             pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * 2.4f,-85,85);
@@ -279,13 +288,16 @@ namespace LastLecture
             }
             View.transform.localPosition=Vector3.MoveTowards(View.transform.localPosition,Vector3.up*(crouch?.83f:1.58f),4*Time.deltaTime);
             if(TraversalInput()) return;
-            float speed = crouch ? 1.6f : Input.GetKey(KeyCode.LeftShift) ? 2 : 4.2f;
+            bool quiet=crouch || Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            float speed = crouch ? 1.6f : quiet ? 2 : 4.2f;
             Vector3 move = Vector3.ClampMagnitude(Player.right*Input.GetAxisRaw("Horizontal") + Player.forward*Input.GetAxisRaw("Vertical"),1);
-            if(session.Ladder.Carrying) { move=session.Ladder.Limit(move); speed=2.65f; }
+            if(session.Ladder.Carrying) { move=session.Ladder.Limit(move); speed=Mathf.Min(speed,2.65f); }
             if (controller.isGrounded && velocity < 0) velocity = -2;
             if (controller.isGrounded && !crouch && !session.Ladder.Carrying && Input.GetKeyDown(KeyCode.Space)) velocity = 7;
             velocity -= 22 * Time.deltaTime;
             controller.Move((move*speed + Vector3.up*velocity)*Time.deltaTime);
+            if(move.sqrMagnitude>0) CheckGlass(p);
+            if(move.sqrMagnitude>0 && Steps.Travel(Player.position-p,controller.isGrounded,quiet)) session.Step();
             if(session.Ladder.Carrying || braced)
             {
                 Stow();
@@ -308,6 +320,7 @@ namespace LastLecture
                 else if(Charge<=0) Message("Нужна батарейка — R");
                 else torchOn=!torchOn;
             }
+            if(Input.GetKeyDown(KeyCode.P)) { Discard(Selected); return; }
             if(Input.GetKeyDown(KeyCode.R)) ReplaceBattery();
             SyncHeld();
             if(Torch.enabled) Charge=Mathf.Max(0,Charge-Time.deltaTime);
@@ -317,8 +330,11 @@ namespace LastLecture
             if(!canKey && Physics.Raycast(View.transform.position,View.transform.forward,out RaycastHit hit,3.2f))
             {
                 focus=hit.collider.GetComponentInParent<WorldAction>();
+                if(!focus && DeskTarget(hit)) return;
                 var door=hit.collider.GetComponentInParent<HingedDoor>();
                 if(door && door.IsCabinet && door.CanEnter(Player.position)) cabinet=door;
+                DoorInput(door);
+                if(holding) return;
             }
             if(cabinet && Input.GetKeyDown(KeyCode.H)) { HideIn(cabinet); return; }
             if(canKey && Input.GetKey(KeyCode.E))
@@ -326,7 +342,7 @@ namespace LastLecture
                 KeyProgress+=Time.deltaTime;
                 if(KeyProgress>=5)
                 {
-                    if(TakeTool("Ключ КПП")) Commit("key");
+                    session.ClaimGear("guard-key");
                     KeyProgress=0;
                 }
             }
@@ -369,8 +385,10 @@ namespace LastLecture
         public string Kind, Id;
         public RestroomStall Stall;
         public HingedDoor Door;
-        public string Prompt => Door ? (Door.Locked?"Двери закрыты":(Door.IsOpen?"Закрыть":"Открыть")+(Door.IsCabinet?" шкаф":" дверь")) : Kind=="flashlight"?"Подобрать фонарик":Kind=="book"?"Подобрать тетрадь":Kind=="page"?"Подобрать страницу":
-            Kind=="cloak"?"Надеть защитный плащ":Kind=="toilet"?"Сбросить радиацию":Kind=="power"?(CampusGame.Instance.Power?"Генератор работает":"Запустить генератор"):
+        public string Prompt => Kind=="device"?"Взять · "+Id:Kind=="key"?"Подобрать ключ КПП":Door ? (Door.Locked?"Двери закрыты":(Door.IsOpen?"Закрыть":"Открыть")+(Door.IsCabinet?" шкаф":" дверь")) : Kind=="flashlight"?"Подобрать фонарик":
+            Kind=="book" && Id=="2-0" && !CampusGame.Instance.Answered && !CampusGame.Instance.Visiting?"Перекличка":
+            Kind=="book"?"Подобрать тетрадь":Kind=="page"?"Подобрать страницу":
+            Kind=="cloak"?"Надеть защитный плащ":Kind=="toilet"?"Сбросить радиацию":Kind=="power"?CampusGame.Instance.GeneratorPrompt(this):
             Kind=="ladder"?CampusGame.Instance.Session.Ladder.Prompt:Kind=="battery"?"Подобрать батарейку":
             Kind=="exit"?"Выйти с территории":"Отвлечь патруль";
         public void Use(CampusGame game)
@@ -378,16 +396,15 @@ namespace LastLecture
             if(Door) { Door.Toggle(game); return; }
             switch(Kind)
             {
-                case "book": case "page": game.Take(Id,Kind); break;
-                // Personal equipment. Every participant can take their own cloak.
-                case "cloak": game.TakeCloak(); gameObject.SetActive(false); break;
+                case "book": if(Id=="2-0") game.TouchBook(); else game.Take(Id,Kind); break;
+                case "page": game.Take(Id,Kind); break;
+                case "cloak": case "key": case "device": case "battery": case "flashlight": game.Session.ClaimGear(Id); break;
                 case "toilet":
                     if(Stall && Stall.Contains(game.Player.position)) game.Decontaminate();
                     else game.Message("Зайди в кабинку"); break;
                 case "power": game.StartRepair(this); break;
                 case "ladder": game.Session.LadderAction("take"); break;
-                case "flashlight": if(game.TakeTool("Фонарик")) game.Commit("flashlightTaken",Id); break;
-                case "battery": if(game.TakeTool("Батарейка")) game.Commit("batteryTaken",Id); break;
+
                 case "exit": game.Exit(); break;
             }
         }

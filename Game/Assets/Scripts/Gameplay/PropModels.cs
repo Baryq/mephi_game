@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System.Collections.Generic;
 
 namespace LastLecture
@@ -90,9 +90,15 @@ namespace LastLecture
             current=item;
             if(model) { model.SetActive(false); Destroy(model); model=null; }
             if(string.IsNullOrEmpty(item)) return;
-            if(item!="Фонарик" && item!="Стремянка" && item!="Батарейка" && item!="Ключ КПП") return;
+            if(item!="Фонарик" && item!="Стремянка" && item!="Батарейка" && item!="Ключ КПП" && !CampusGame.Mobile(item) && item!=CampusGame.Pad) return;
             var anchor=new GameObject("Held "+item); anchor.transform.SetParent(transform,false); model=anchor;
-            if(item=="Фонарик")
+            if(CampusGame.Mobile(item) || item==CampusGame.Pad)
+            {
+                anchor.transform.localPosition=new Vector3(.29f,-.21f,.54f);
+                anchor.transform.localRotation=Quaternion.Euler(22,-17,-9);
+                CampusGame.Device(anchor.transform,item);
+            }
+            else if(item=="Фонарик")
             {
                 anchor.transform.localPosition=new Vector3(.285f,-.215f,.58f);
                 anchor.transform.localRotation=Quaternion.Euler(-9,-16,-12);

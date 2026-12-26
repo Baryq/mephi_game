@@ -23,6 +23,23 @@ namespace LastLecture
         public bool IsCabinet;
         public bool Inward, Locked;
         public bool IsOpen { get; private set; }
+        internal const float Duration=4;
+        internal int Holder=-1;
+        internal float Strength,Rest,Forced;
+        internal float NextImpact;
+        static AudioClip impact;
+        internal void Impact()
+        {
+            if(!impact) impact=Resources.Load<AudioClip>("DoorImpact");
+            if(impact) AudioSource.PlayClipAtPoint(impact,transform.position+Vector3.up*1.25f,.9f);
+        }
+        internal string Snapshot => $"H|{Id}|{Holder}|{Mathf.CeilToInt(Strength*1000)}|{Mathf.CeilToInt(Rest*1000)}|{Mathf.CeilToInt(Forced*1000)}";
+        internal bool WithinReach(Vector3 feet)
+        {
+            Vector3 local=transform.InverseTransformPoint(feet);
+            return Mathf.Abs(local.y)<.45f && Mathf.Abs(local.x)<width*.5f+.18f && Mathf.Abs(local.z)<1.36f;
+        }
+        float width;
         readonly List<Transform> hinges=new List<Transform>();
         GameObject contents;
         float angle;
@@ -45,6 +62,7 @@ namespace LastLecture
             root.transform.SetPositionAndRotation(position,rotation);
             var door=root.AddComponent<HingedDoor>();
             door.enabled=false; // Only animate while the leaves are moving.
+            door.width=width;
             door.Id=id; door.IsCabinet=cabinet; door.Inward=inward; door.Locked=locked; doors[id]=door;
             if(!hardware)
             {
@@ -155,8 +173,11 @@ namespace LastLecture
 
         public void Toggle(CampusGame game)
         {
+            if(Holder>=0) { game.Message("Дверь удерживают"); return; }
+            if(Forced>0) { game.Message("Патруль прорывается!"); return; }
             if(IsCabinet && game.Session.Occupied(Id)) { game.Message("Шкаф занят"); return; }
             if(Locked) { game.Message("Центральные двери закрыты"); return; }
+            if(game.Session.IsClient && !IsCabinet) { game.Session.RequestToggle(Id); return; }
             game.Commit(IsOpen?"doorClosed":"doorOpen",Id);
         }
         public static void SetState(string id,bool open)

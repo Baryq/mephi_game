@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Linq;
 using UnityEngine;
@@ -14,7 +14,7 @@ namespace LastLecture
             yield return new WaitForSeconds(.25f);
             CampusWorld.UpdateLights(Player.position);
             yield return null;
-            yield return new WaitForEndOfFrame();
+            if(!Application.isBatchMode) yield return new WaitForEndOfFrame();
             yield return null;
             var target=new RenderTexture(Screen.width,Screen.height,24);
             View.targetTexture=target;
@@ -77,10 +77,40 @@ namespace LastLecture
         {
             foreach(var npc in FindObjectsByType<CampusPatrol>(FindObjectsSortMode.None)) npc.enabled=false;
             yield return null;
+            if(role=="intro")
+            {
+                string path=Environment.GetEnvironmentVariable("TRAVERSAL_SHOTS")??"traversal";
+                CampusWorld.SetBlackout(true);
+                Torch.enabled=false;
+                View.transform.localRotation=Quaternion.Euler(15,0,0);
+                Haunting(Player.position);
+                yield return ActionShot(path,"entry");
+                var room=HingedDoor.Find("room-"+CampusWorld.RollRoom);
+                Teleport(room.transform.TransformPoint(.94f,.045f,6.6f));
+                Physics.SyncTransforms();
+                var center=CampusWorld.RollBook-Vector3.up*.8f;
+                View.transform.LookAt(center+Vector3.up*.775f-Vector3.forward*.43f);
+                yield return ActionShot(path,"red");
+                Check(Physics.Raycast(View.transform.position,View.transform.forward,out var hit,2.1f) && hit.collider.name=="Парта","desktop reachable");
+                TouchBook();
+                EnterDesk(center); UpdateDesk(1);
+                Player.rotation=Quaternion.LookRotation(room.transform.position-Player.position);
+                View.transform.localRotation=Quaternion.identity;
+                yield return ActionShot(path,"desk");
+                Application.Quit(failures);
+                yield break;
+            }
             var high=CampusWorld.Routes.First(r=>r.Access==Access.Boost);
             var upper=CampusWorld.Routes.First(r=>r.Access==Access.Ladder);
-            var unit=FindObjectsByType<WorldAction>(FindObjectsSortMode.None).First(a=>a.Kind=="power");
+            var unit=CampusWorld.Generators[0];
+            var spare=CampusWorld.Generators[1];
+            var panel=FindObjectsByType<HingedDoor>(FindObjectsSortMode.None)
+                .Where(d=>d.Id.StartsWith("room-") && Mathf.Abs(d.transform.position.y)<.2f)
+                .OrderBy(d=>d.Id,StringComparer.Ordinal).First();
             var door=HingedDoor.Find("cabinet-0");
+            var guard=CampusPatrol.Guard;
+            var targetField=typeof(CampusPatrol).GetField("destination",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+            Vector3 Heard() => (Vector3)targetField.GetValue(guard);
             var ladder=CampusWorld.LadderPickup;
             Vector3 foot=CampusWorld.LadderPosition+Vector3.back*.64f;
             void Grab()
@@ -147,7 +177,13 @@ namespace LastLecture
                     braced=true;
                     yield return Until(()=>session.Students.Any(s=>s.Pose==StudentPose.Boost),"boost replicated");
                     braced=false;
-
+                    yield return Until(()=>panel.Holder>0,"remote door brace");
+                    session.PushOpen(panel);
+                    Check(!panel.IsOpen,"host respects brace");
+                    yield return Until(()=>panel.Rest>0,"remote brace released");
+                    yield return Until(()=>BlockedFor(unit)>0,"host sees generator fault");
+                    StartRepair(unit);
+                    Check(!repairing && BlockedFor(spare)==0,"host cannot bypass lock");
                 }
                 else
                 {
@@ -155,9 +191,21 @@ namespace LastLecture
                     Check(StartWindow(high,true),"boost accepted");
                     yield return new WaitForSeconds(.5f);
                     if(Busy) AnimateMovement(2);
+                    Teleport(panel.transform.TransformPoint(0,.05f,1));
+                    yield return new WaitForSeconds(.4f);
+                    session.Hold(panel,true);
+                    yield return Until(()=>panel.Holder==session.Self,"client brace granted");
+                    yield return new WaitForSeconds(.35f);
+                    session.Hold(panel,false);
+                    yield return Until(()=>panel.Rest>0,"client brace recovery");
                     Teleport(unit.transform.position+Vector3.back*2.7f-Vector3.up*.79f);
                     yield return new WaitForSeconds(.35f);
                     StartRepair(unit);
+                    StepRepair(0,true);
+                    yield return Until(()=>BlockedFor(unit)>0,"client sees generator fault");
+                    Teleport(spare.transform.position+Vector3.back*2.7f-Vector3.up*.79f);
+                    yield return new WaitForSeconds(.35f);
+                    StartRepair(spare);
                     for(int i=0;i<3;i++)
                     {
                         PoseTime=Sector/360;
@@ -181,6 +229,43 @@ namespace LastLecture
                     Check(!Busy,"second occupant denied");
                 }
                 yield return Until(()=>!Power && !session.Occupied(door.Id),"outage and release");
+                var roomDoor=HingedDoor.Find("room-"+CampusWorld.RollRoom);
+                Teleport(roomDoor.transform.TransformPoint(.65f,.06f,.64f));
+                yield return new WaitForSeconds(.4f);
+                Teleport(CampusWorld.MapPoint(new Vector3(0,.15f,39)));
+                yield return new WaitForSeconds(.5f);
+                session.ClaimGear(host?Second:First);
+                yield return Until(()=>Equipped==(host?Second:First),"phone acquired");
+                if(!host) session.DropGear(First);
+                yield return Until(()=>session.Placed(First),"phone shared");
+                if(host) session.Dial(Second);
+                yield return Until(()=>!session.Placed(First),"phone consumed");
+                Teleport(CampusWorld.RollBook-Vector3.up*.8f+Vector3.right);
+                yield return new WaitForSeconds(.4f);
+                if(!host) TouchBook();
+                yield return Until(()=>Calling,"shared roll call");
+                yield return new WaitForSeconds(.4f);
+                if(host)
+                {
+                    session.AdvanceCall(9);
+                    Check(!Answered,"standing cannot clear");
+                    crouch=true; session.AdvanceCall(9); crouch=false;
+                }
+                yield return Until(()=>Answered,"shared silence");
+                var stepPoint=guard.transform.position+Vector3.right*3;
+                var talkPoint=guard.transform.position-Vector3.right*3;
+                if(host)
+                {
+                    yield return Until(()=>Vector3.Distance(Heard(),stepPoint)<.12f,"host hears client step");
+                    yield return Until(()=>Vector3.Distance(Heard(),talkPoint)<.12f,"host hears client voice");
+                }
+                else
+                {
+                    Teleport(stepPoint); yield return new WaitForSeconds(.4f);
+                    session.Step(); yield return new WaitForSeconds(.35f);
+                    Teleport(talkPoint); yield return new WaitForSeconds(.4f);
+                    session.PublishVoice(Convert.ToBase64String(Enumerable.Repeat((byte)64,3200).ToArray()));
+                }
                 yield return new WaitForSeconds(.35f);
                 session.Stop();
             }
@@ -195,7 +280,6 @@ namespace LastLecture
                     Physics.SyncTransforms();
                 }
                 Physics.SyncTransforms();
-                var guard=CampusPatrol.Guard;
                 var lamp=guard.GetComponentInChildren<Light>();
                 Teleport(new Vector3(3,.05f,111));
                 Vector3 on=lamp.transform.position+lamp.transform.forward*4;
@@ -213,9 +297,58 @@ namespace LastLecture
                 var peers=(System.Collections.Generic.Dictionary<int,RemoteStudent>)field.GetValue(session);
                 peers.Add(12,avatar);
                 voice.Receive(12,Convert.ToBase64String(bytes));
-                var targetField=typeof(CampusPatrol).GetField("destination",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
-                Check(Vector3.Distance((Vector3)targetField.GetValue(guard),avatar.Feet)<.02f,"remote speech investigate");
+                Check(Vector3.Distance(Heard(),avatar.Feet)<.02f,"remote speech investigate");
                 voice.Remove(12); peers.Remove(12); Destroy(avatar.gameObject);
+                for(int i=0;i<50;i++) guard.Navigate(this,.02f);
+                Check(!Steps.Travel(Vector3.zero,true,false) && !Steps.Travel(Vector3.right*3,true,true)
+                    && !Steps.Travel(Vector3.right,false,false),"stationary, silent and airborne");
+                Check(Steps.Travel(Vector3.right*.3f,true,false) && Resources.Load<AudioClip>("Footfall"),"ordinary footfall");
+                var body=guard.GetComponent<CharacterController>();
+                void PlaceGuard(Vector3 pos)
+                {
+                    body.enabled=false;
+                    guard.transform.position=pos;
+                    body.enabled=true;
+                    Physics.SyncTransforms();
+                }
+                PlaceGuard(panel.transform.TransformPoint(0,.05f,-1.2f));
+                Teleport(panel.transform.TransformPoint(0,.05f,1));
+                Physics.SyncTransforms();
+                session.Step();
+                Vector3 mark=Heard();
+                Check(Vector3.Distance(mark,Player.position)<.02f,"step behind door");
+                CampusPatrol.HearStep(guard.transform.position+Vector3.right*10);
+                Check(mark==Heard(),"distant step ignored");
+                session.Hold(panel,true);
+                for(int i=0;i<195;i++) { session.AdvanceDoors(.02f); guard.Navigate(this,.02f); }
+                Check(panel.Holder==session.Self && !panel.IsOpen && panel.transform.InverseTransformPoint(guard.transform.position).z<0,"held 3.9 seconds");
+                session.AdvanceDoors(.11f); guard.Navigate(this,.02f);
+                Check(panel.Holder<0 && panel.Rest>7.9f && panel.IsOpen,"patrol pushes through");
+                panel.Toggle(this);
+                Check(panel.IsOpen,"cannot instantly shut");
+                yield return new WaitForSeconds(.6f);
+                Physics.SyncTransforms();
+                for(int i=0;i<65;i++) guard.Navigate(this,.02f);
+                Check(panel.transform.InverseTransformPoint(guard.transform.position).z>0,"patrol crosses threshold");
+                session.AdvanceDoors(2.1f); panel.Toggle(this); session.Hold(panel,true);
+                Check(!panel.IsOpen && panel.Holder<0,"cannot chain brace");
+                session.AdvanceDoors(6); session.Hold(panel,true);
+                Check(panel.Holder==session.Self,"brace recovered");
+                session.Hold(panel,false);
+                var yard=CampusWorld.MapPoint(new Vector3(0,.05f,35));
+                block.transform.position=yard+Vector3.up;
+                block.transform.localScale=new Vector3(1,2,2);
+                block.SetActive(true);
+                PlaceGuard(yard-Vector3.right*3);
+                var noise=yard+Vector3.right*3;
+                CampusPatrol.HearStep(noise);
+                Check(Heard()==mark,"wall muffles step");
+                CampusPatrol.HearVoice(noise,12);
+                Check(Heard()==noise,"loud voice behind obstacle");
+                Teleport(noise+Vector3.forward*3);
+                for(int i=0;i<220;i++) guard.Navigate(this,.02f);
+                Check(Vector3.Distance(guard.transform.position,noise)<.65f && Heard()==noise,"detour to last sound");
+                block.SetActive(false);
                 foreach(var route in CampusWorld.Routes)
                 {
                     Teleport(new Vector3(route.Sill.x,.05f,route.Sill.z-1));
@@ -261,8 +394,18 @@ namespace LastLecture
                 Face(unit.transform.position);
                 StartRepair(unit);
                 StepRepair(0,true);
-                Check(!Power && contacts==0 && miss,"miss");
-                StepRepair(1,false);
+                Check(!Power && !Busy && contacts==0 && miss && BlockedFor(unit)==60 && BlockedFor(spare)==0,"miss");
+                AdvancePower(59); StartRepair(unit);
+                Check(!repairing && BlockedFor(unit)==1,"minute lock");
+                AdvancePower(1); StartRepair(unit);
+                Check(repairing,"retry after minute");
+                for(int failed=2;failed<=3;failed++)
+                {
+                    for(int i=1;i<failed;i++) { PoseTime=Sector/360; StepRepair(0,true); StepRepair(.5f,false); }
+                    StepRepair(0,true);
+                    Check(!Busy && !Power && BlockedFor(unit)==60,"miss contact "+failed);
+                    AdvancePower(60); StartRepair(unit);
+                }
                 for(int i=1;i<=3;i++)
                 {
                     PoseTime=Sector/360;
@@ -276,9 +419,31 @@ namespace LastLecture
                 StartRepair(unit);
                 StepRepair(4,false);
                 StepRepair(.03f,false);
-                Check(!Power && miss && contacts==0,"missed revolution");
+                Check(!Power && miss && contacts==0 && !Busy && BlockedFor(unit)==60,"missed revolution");
+                AdvancePower(60); StartRepair(unit);
                 StopRepair();
-                Check(!Busy && controller.enabled,"cancel repair");
+                Check(!Busy && controller.enabled && BlockedFor(unit)==0,"cancel repair");
+                Debug.Log("ACTIONS ROOM "+CampusWorld.RollRoom+" "+CampusWorld.RollDoor+" "+CampusWorld.RollBook);
+                Check(CampusWorld.Shards.Count==5,"glass fields");
+                Teleport(CampusWorld.RollDoor+Vector3.up*.05f);
+                Teleport(CampusWorld.MapPoint(new Vector3(0,.15f,39)));
+                Physics.SyncTransforms(); session.ClaimGear(First); session.ClaimGear(Second);
+                session.DropGear(First);
+                Check(session.Placed(First),"phone placed");
+                session.Dial(Second); session.AdvanceCall(.1f);
+                Check(session.Ringing,"phone rings");
+                session.AdvanceCall(20);
+                Teleport(CampusWorld.RollBook-Vector3.up*.8f+Vector3.right);
+                TouchBook();
+                Check(Calling && !Answered && Books==0,"roll call armed");
+                EnterDesk(CampusWorld.RollBook-Vector3.up*.8f); UpdateDesk(1);
+                Check(!controller.enabled && Pose==StudentPose.UnderDesk,"under desk");
+                session.AdvanceCall(4); session.Step(); session.AdvanceCall(.2f);
+                Check(session.Silence==0 && !Answered,"noise resets silence");
+                session.AdvanceCall(1); session.AdvanceCall(7.1f);
+                Check(Answered && !Calling,"roll call cleared");
+                Teleport(returnPoint); TouchBook();
+                Check(Books==1 && controller.enabled,"notebook released");
             }
             Debug.Log("ACTIONS DONE "+role+" failures="+failures);
             Application.Quit(failures);

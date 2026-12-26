@@ -27,6 +27,7 @@ namespace LastLecture
         public static Vector3 LadderPosition => new Vector3(94,0,-1.15f);
         public static Vector3 LadderLanding => new Vector3(94,H+.06f,1.12f);
         static readonly List<Renderer> signals=new List<Renderer>();
+        internal static readonly List<WorldAction> Generators=new List<WorldAction>();
         static Material signalRed,signalGreen;
 
         // A real gap through the wall, with a low ledge, a high two-person ledge or a ladder.
@@ -78,6 +79,7 @@ namespace LastLecture
             Detail(V(94,2.1f,-.42f),V(2.64f,.55f,.08f),navy);
             Sign("СТРЕМЯНКА   /   Б-2",V(94,2.1f,-.465f),.2f,Quaternion.identity,Color.white);
             signals.Clear();
+            Generators.Clear();
             signalRed=Mat(new Color(1,.15f,.04f),true);
             signalGreen=Mat(new Color(.1f,1,.54f),true);
             Generator(V(88.5f,0,-4.65f));
@@ -89,7 +91,9 @@ namespace LastLecture
         internal static void OpenArchive() => archiveGate.GetComponent<ArchiveShutter>().Open=true;
         static void Generator(Vector3 p)
         {
-            var machine=Action("Дизель-генератор Б",p+V(0,.84f,0),V(3.2f,1.6f,1.42f),steelBlue,"power","B");
+            string id="Б-"+(Generators.Count+1);
+            var machine=Action("Дизель-генератор "+id,p+V(0,.84f,0),V(3.2f,1.6f,1.42f),steelBlue,"power",id);
+            Generators.Add(machine.GetComponent<WorldAction>());
             Detail(p+V(0,.12f,0),V(3.44f,.24f,1.56f),trim);
             Detail(p+V(0,1.68f,0),V(3.37f,.1f,1.55f),silver);
             foreach(int s in Both)
@@ -100,7 +104,7 @@ namespace LastLecture
                 Detail(p+V(.89f,.94f,z),V(1.06f,.94f,.035f),navy);
                 Detail(p+V(.89f,1.015f,z+s*.03f),V(.81f,.23f,.025f),metal);
                 for(int i=0;i<4;i++) Detail(p+V(.6f+i*.19f,.72f,z+s*.04f),V(.103f,.11f,.065f),i==0?red:ice);
-                Sign("ДГУ   /   Б",p+V(.89f,1.24f,z+s*.035f),.126f,Yaw(s<0?0:180),Color.white);
+                Sign("ДГУ   /   "+id,p+V(.89f,1.24f,z+s*.035f),.126f,Yaw(s<0?0:180),Color.white);
             }
             Detail(p+V(-.93f,1.95f,0),V(.19f,.62f,.19f),slate);
             Detail(p+V(-1.07f,2.27f,0),V(.47f,.15f,.19f),slate);

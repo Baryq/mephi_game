@@ -1,8 +1,8 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace LastLecture
 {
-    internal enum StudentPose { Stand, Duck, Jump, Brace, Vault, Boost, Climb, Enter, Hidden, Leave, Carry, Repair }
+    internal enum StudentPose { Stand, Duck, Jump, Brace, Vault, Boost, Climb, Enter, Hidden, Leave, Carry, Repair, Hold, UnderDesk }
 
     public sealed partial class CampusGame
     {
@@ -15,8 +15,8 @@ namespace LastLecture
         bool outside, waitingForLocker, braced, doorClosed;
         string actionHint;
         internal bool Hidden => motion==StudentPose.Hidden;
-        bool Busy => motion!=StudentPose.Stand || waitingForLocker || repairing;
-        internal StudentPose Pose => motion!=StudentPose.Stand ? motion : repairing ? StudentPose.Repair :
+        bool Busy => motion!=StudentPose.Stand || waitingForLocker || repairing || holding;
+        internal StudentPose Pose => holding ? StudentPose.Hold : motion!=StudentPose.Stand ? motion : repairing ? StudentPose.Repair :
             session.Ladder.Carrying ? StudentPose.Carry : braced ? StudentPose.Brace :
             crouch ? StudentPose.Duck : velocity>0 ? StudentPose.Jump : StudentPose.Stand;
         internal float PoseTime { get; private set; }
@@ -31,6 +31,7 @@ namespace LastLecture
         {
             if(Hidden) return;
             if(session.Ladder.Carrying || session.Ladder.Waiting) session.LadderAction("drop");
+            if(quickCall && !Answered && !session.Multiplayer) { ReturnToCall(); return; }
             Teleport(CampusWorld.MapPoint(new Vector3(0,.2f,39)));
             Message("Патруль заметил тебя. Возврат на площадь");
         }
@@ -39,6 +40,8 @@ namespace LastLecture
         {
             actionHint=null;
             braced=false;
+            if(motion==StudentPose.UnderDesk) { UpdateDesk(Time.deltaTime); return true; }
+            if(holding) { UpdateHold(); return true; }
             if(repairing) { UpdateRepair(); return true; }
             if(waitingForLocker) return true;
             if(Hidden)
@@ -61,7 +64,7 @@ namespace LastLecture
             if(ladder.Carrying || Equipped=="Стремянка")
             {
                 if(ladder.Carrying) actionHint="Несите к окну за Б     /     Q   Поставить     E   Опустить";
-                if(ladder.Carrying && Input.GetKeyDown(KeyCode.E)) { session.LadderAction("drop"); return true; }
+                if(ladder.Carrying && (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.P))) { session.LadderAction("drop"); return true; }
                 if(Input.GetKeyDown(KeyCode.Q))
                 {
                     if(!ladder.InPlace(Player.position)) Message("Нужна жёлтая отметка у генератора за корпусом Б");
@@ -233,6 +236,9 @@ namespace LastLecture
         }
         internal void CancelMovement()
         {
+            CloseTablet();
+            ReleaseDoor();
+            if(motion==StudentPose.UnderDesk) Player.position=returnPoint;
             if(repairing) StopRepair();
             if(locker && !waitingForLocker) Player.position=returnPoint;
             else if(route!=null) Player.position=start;
