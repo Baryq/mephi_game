@@ -1,0 +1,4 @@
+CAMPUS book count=9
+CAMPUS page count=18
+CAMPUS rooms=330 checks=394/394 errors=0
+CAMPUS finished shots=22 errors=0

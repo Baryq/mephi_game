@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>МИФИ • Поэтажный план игры</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f3ec;color:#162e35;font:15px/1.45 "Segoe UI",sans-serif}header,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:#102e36;color:#fff;justify-content:space-between;padding:18px 3.2vw}h1{font-size:21px;margin:0}header small{color:#bbd1cc;letter-spacing:.07em}form{display:flex;gap:5px}
+button,input{font:inherit;border:1px solid #bac9c8;background:white;padding:8px 14px;border-radius:6px;color:inherit}input{color:#132f35;width:205px}button{font-weight:600;cursor:pointer}form button,button.sel{background:#ecaa52;color:#102e36;border-color:#ecaa52}button:hover{box-shadow:0 0 0 2px #dc994d}
+main{max-width:1750px;margin:auto;padding:2vh 3.2vw;display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:2.5vw}
+aside{padding:10px 0}article{border-top:1px solid #afbfbb;margin-top:22px;padding-top:16px}
+h2{font-size:22px;line-height:1.2;margin:8px 0}p{margin:9px 0}small,.hint{color:#526a6d}aside small{letter-spacing:.08em;font-weight:600}
+svg{display:block;width:100%;height:calc(100vh - 185px);min-height:450px;touch-action:none;cursor:grab}
+svg text{text-anchor:middle;dominant-baseline:central;pointer-events:none;fill:#17363d;font-family:"Segoe UI",sans-serif;font-weight:600}
+.room{cursor:pointer;stroke:#395a60;stroke-width:.17}.room:hover,.chosen{fill:#ffb850;stroke:#673b0b;stroke-width:.38}
+i{width:13px;height:13px;display:inline-block;margin-right:8px;border:1px solid #547376;vertical-align:-1px}
+footer{justify-content:space-between;border-top:1px solid #bdc9c4;padding-top:12px}.row{gap:7px}.row button{min-width:42px}
+#result{min-height:124px}#coords{font:14px Consolas,monospace}
+@media(max-width:850px){main{grid-template-columns:1fr}svg{height:58vh;min-height:320px}header{gap:14px}aside{padding:0}#result{min-height:0}article{margin-top:14px}}
+</style>
+<header><div><h1>МИФИ &nbsp; / &nbsp; Последняя лекция</h1><small>ПЛАН ИГРОВОГО КАМПУСА</small></div>
+<form><input aria-label="Поиск помещения" list="rooms" placeholder="Например, Г-217" autocomplete="off"><datalist id="rooms"></datalist><button>Найти</button></form></header>
+<main><section><svg viewBox="-121 -58 242 167" aria-label="Интерактивная схема корпусов"></svg>
+<footer><div class="row"><button id="minus" aria-label="Уменьшить">−</button><button id="plus" aria-label="Увеличить">+</button><button id="fit">Весь кампус</button></div><span id="coords">X — &nbsp; Z —</span></footer></section>
+<aside><small>ЭТАЖ</small><div class="row" id="floors" style="margin-top:8px"></div>
+<article id="result" aria-live="polite"></article>
+<article><small>ОБОЗНАЧЕНИЯ</small>
+<p><i style="background:#b4d7e1"></i>Учебные помещения</p><p><i style="background:#c9b9de"></i>Залы и библиотека</p>
+<p><i style="background:#f4d0a4"></i>Столовые, офис и кафе</p><p><i style="background:#94d1bd"></i>Санузлы</p>
+<p><i style="background:#fff"></i>Проходы и холлы</p><p><i style="background:#f3be6c"></i>Лестницы</p></article>
+<article class="hint">Колесо мыши меняет масштаб. Перетащи план для перемещения. Координаты совпадают с режимом осмотра в игре.<p>Размеры оценочные. Схема предназначена для игры.</p></article></aside></main>
+<textarea hidden id="data"><!--ROOMS--></textarea>
+<script>
+const $=q=>document.querySelector(q),svg=$("svg"),input=$("input"),all=$("#data").value.trim().split(/\r?\n/).slice(1).map(l=>{
+ const [b,f,id,t,w,d,h,a,x,z,r]=l.split(";");return {b,f:+f,id,t,w:+w,d:+d,h,a,x:+x,z:+z,r:+r}
+});
+const type={classroom:'Аудитория',seminar:'Семинарская',library:'Библиотека',lecture:'Зал',restroom:'Санузел',dining:'Столовая',kitchen:'Кухня',coffee:'Кофейня',office:'Студенческий офис',buffet:'Буфет'};
+const byId=id=>document.getElementById(id);
+let floor=2,selected=null,drag=null,view=[-121,-58,242,167];
+for(let r of all){let opt=document.createElement("option");opt.value=r.id;opt.label=type[r.t];$("#rooms").append(opt)}
+function el(tag,props,text){let e=document.createElementNS(svg.namespaceURI,tag);for(let k in props)e.setAttribute(k,props[k]);if(text)e.textContent=text;svg.append(e);return e}
+function rect(x,y,w,h,fill="#fff",stroke="#38545b",sw=.32){return el("rect",{x,y,width:w,height:h,fill,stroke,"stroke-width":sw})}
+function label(x,y,t,size=2,angle=0){return el("text",{x,y,"font-size":size,transform:"rotate("+angle+" "+x+" "+y+")"},t)}
+function stair(x,y,w,h){rect(x,y,w,h,"#f3be6c");for(let i=1;i<7;i++)rect(x+w*i/7,y,0,h,"none","#91683d",.15)}
+function redraw(){
+ svg.replaceChildren();
+ for(let i=1;i<=4;i++)byId("f"+i).className=i===floor?"sel":"";
+ for(let s of [-1,1]){
+  rect(s*99-11,0,22,94); label(s*99,-6,s<0?"А":"Б",5);
+  stair(s*92.75-4.75,60,9.5,6);
+  if(floor>1)rect(s*80-8,61.5,16,9);
+  if(floor===2)rect(s*72-16,4.5,32,3);
+  if(floor===1){rect(s*40-1.5,42,3,16);rect(s*40-9,24,18,18);label(s*82,69,s<0?"◀ А":"Б ▶",2.4)}
+ }
+ rect(-72,58,144,22);rect(-9.5,23,19,36);rect(-13.8,75,27.6,12);
+ stair(-10.5,67,21,3);stair(-2.1,70,4.2,5);
+ for(let s of [-1,1])stair(s*69-3,70.5,6,9.5);
+ label(0,94,"Г",5);label(0,100,floor===1?"Главный вход":"Площадь",2.45);
+ if(floor<=2){
+  rect(-56,-47,112,62);rect(-25,-33,50,24,"#dae3cb");
+  label(0,-54,"50",5);label(0,-21,"Внутренний двор",2.6);
+  for(let s of [-1,1])stair(s*52-3,8,6,7);
+ }
+ for(let r of all.filter(r=>r.f===floor)){
+  let turn=Math.abs(r.r)===90,w=turn?r.d:r.w,h=turn?r.w:r.d;
+  let c=r.t==="restroom"?"#94d1bd":r.b==="50"?"#f4d0a4":["library","lecture"].includes(r.t)?"#c9b9de":"#b4d7e1";
+  let node=rect(r.x-w/2,r.z-h/2,w,h,c,"#395a60",.17);
+  node.setAttribute("class","room"+(selected===r?" chosen":""));
+  node.onclick=()=>{if(!moved){selected=r;redraw()}};
+  let t=r.t==="restroom"?"WC":r.id.replace(/^[ГАБ]-/,"");
+  let rotate=w<h && w<10;
+  label(r.x,r.z,t,Math.min(1.95,(rotate?h:w)*1.36/t.length,Math.min(w,h)*.61),rotate?-90:0);
+  let a=r.r*Math.PI/180;
+  el("circle",{cx:r.x-Math.sin(a)*r.d/2,cy:r.z-Math.cos(a)*r.d/2,r:.39,fill:"#26414b","pointer-events":"none"});
+ }
+ let r=selected;
+ $("#result").innerHTML=r?"<small>"+type[r.t].toUpperCase()+"</small><h2>"+r.id+"</h2><p>"+r.w+" × "+r.d+" м &nbsp; / &nbsp; "+r.a+" м²</p><p>X "+r.x+" &nbsp; Z "+r.z+"</p>":
+ "<small>"+all.filter(r=>r.f===floor).length+" ПОМЕЩЕНИЙ</small><h2>"+(floor===1?"Входы со двора":floor===2?"А, Б, Г и 50":"А, Б и Г")+"</h2><p>"+(floor===1?"Под переходами между Г и боковыми корпусами проходит дорога.":floor===2?"Г соединён с А и Б. Две стеклянные галереи ведут в корпус 50.":"Из Г можно пройти в А и Б. К корпусу 50 спустись на второй этаж.")+"</p><p class=hint>Выбери помещение на плане. Точкой отмечен вход.</p>"
+}
+function setView(v){view=v;svg.setAttribute('viewBox',v.join(' '))}
+function fit(){setView([-121,-58,242,167])}
+function point(e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse())}
+function zoom(q,p){q=Math.max(26/view[2],Math.min(q,280/view[2]));let [x,y,w,h]=view;p=p||{x:x+w/2,y:y+h/2};setView([p.x+(x-p.x)*q,p.y+(y-p.y)*q,w*q,h*q])}
+for(let i=1;i<5;i++){let b=document.createElement('button');b.textContent=i;b.id='f'+i;b.onclick=()=>{floor=i;selected=null;redraw();fit()};$('#floors').append(b)}
+$('#fit').onclick=fit;$('#minus').onclick=()=>zoom(1.3);$('#plus').onclick=()=>zoom(.75);
+svg.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?1.18:1/1.18,point(e))};
+let moved=false;
+svg.onpointerdown=e=>{moved=false;drag=[point(e),e.clientX,e.clientY]};
+svg.onpointermove=e=>{let p=point(e);$('#coords').textContent="X "+p.x.toFixed(1)+"   Z "+p.y.toFixed(1);
+ if(drag && Math.hypot(e.clientX-drag[1],e.clientY-drag[2])>4){moved=true;setView([view[0]+drag[0].x-p.x,view[1]+drag[0].y-p.y,view[2],view[3]])}};
+window.onpointerup=window.onpointercancel=()=>drag=null;
+const norm=s=>s.toUpperCase().replace(/[-\s]/g,"").replace(/^A/,"А").replace(/^B/,"Б");
+$('form').onsubmit=e=>{e.preventDefault();let k=norm(input.value),r=k&&all.find(r=>norm(r.id)===k);
+ if(!r){$('#result').textContent='Такого номера в игре нет. Введи корпус и номер, например А-213.';return}
+ selected=r;floor=r.f;redraw();setView([r.x-40,r.z-27,80,54])};
+redraw();
+</script></html>

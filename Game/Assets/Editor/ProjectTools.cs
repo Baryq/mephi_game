@@ -23,12 +23,17 @@ public static class ProjectTools
     public static void BuildWindows()
     {
         if(!File.Exists(ScenePath)) Prepare();
-        Directory.CreateDirectory("Builds/Windows");
+        const string output="Builds/Windows";
+        RoomReport.Export();
+        Directory.CreateDirectory(output);
         var result=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-            scenes=new [] {ScenePath}, locationPathName="Builds/Windows/LastLecture.exe",
+            scenes=new [] {ScenePath}, locationPathName=output+"/LastLecture.exe",
             target=BuildTarget.StandaloneWindows64, options=BuildOptions.None
         });
         if(result.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)
             throw new System.Exception("Windows build failed: "+result.summary.result);
+        File.Copy("Reports/Campus.html",output+"/Campus.html",true);
+        File.WriteAllText(output+"/Visit.cmd","@echo off\r\nstart \"\" \"%~dp0LastLecture.exe\" --visit\r\n");
+        if(File.Exists("README_RU.md")) File.Copy("README_RU.md",output+"/README_RU.txt",true);
     }
 }
