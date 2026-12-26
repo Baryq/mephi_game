@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System.Collections.Generic;
 
 namespace LastLecture
@@ -165,7 +165,7 @@ namespace LastLecture
             var campus=new GameObject("МИФИ • Г / А / Б / 50").transform;
             var grounds=Group(campus,"Площадь и двор");
             root=grounds;
-            faulty.Clear(); bPanels.Clear(); localLights.Clear();
+            faulty.Clear(); bPanels.Clear(); localLights.Clear(); Shards.Clear();
             powered=false; nextLightUpdate=0;
             trim=Mat(new Color(.17f,.20f,.19f));
             paving=Surface("concrete_floor_01",new Vector2(6,3)); floor=Tile(); glass=Mat(new Color(.12f,.23f,.27f));
@@ -231,7 +231,7 @@ namespace LastLecture
             DiningBuilding();
             root=Group(buildings[0],"Вход и вестибюль");
             MainEntrance();
-            ProtectiveEquipment();
+            ProtectiveEquipment(); Devices();
             MainLandmarks();
             frame=CampusFrame;
             root=grounds;
@@ -254,7 +254,7 @@ namespace LastLecture
             for(int i=0;i<patrols.Length;i++) CampusPatrol.Create(patrols[i],false,i);
             CampusPatrol.Create(MapPoint(new Vector3(0,0,35)),true,4);
             CampusPatrol.Create(V(91,0,-2.4f),true,5);
-            CampusPatrol.Create(V(99,0,20),true,6);
+            CampusPatrol.Create(V(99,0,RollDoor.z-4),true,6);
             root=Group(campus,"Объединённая геометрия");
             CombineStaticGeometry(campus);
             FlushDetails();

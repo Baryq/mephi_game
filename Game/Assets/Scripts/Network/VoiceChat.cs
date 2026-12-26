@@ -19,6 +19,7 @@ namespace LastLecture
         bool muted;
         float retryAt;
         [Min(0)] public float HearingRange=12;
+        float VoiceRadius(float rms) => HearingRange*Mathf.Lerp(.48f,1,Mathf.InverseLerp(.008f,.075f,rms));
         float level, startedAt;
         string status="Микрофон выключен";
         public string Status => status;
@@ -90,7 +91,8 @@ namespace LastLecture
                         if(session.Active) session.PublishVoice(Convert.ToBase64String(bytes));
                         if(!session.IsClient && Time.time>=nextHearing && game && game.Player)
                         {
-                            CampusPatrol.HearVoice(game.Player.position,HearingRange);
+                            CampusPatrol.HearVoice(game.Player.position,VoiceRadius(rms));
+                            session.Disturb(game.Player.position);
                             nextHearing=Time.time+.35f;
                         }
                     }
@@ -153,9 +155,11 @@ namespace LastLecture
                 float sample=value/32768f;
                 stream.Samples.Enqueue(sample); energy+=sample*sample;
             }
-            if(!session.IsClient && Mathf.Sqrt(energy/Frame)>.008f && Time.time>=stream.NextHearing)
+            float rms=Mathf.Sqrt(energy/Frame);
+            if(!session.IsClient && rms>.008f && Time.time>=stream.NextHearing)
             {
-                CampusPatrol.HearVoice(avatar.position,HearingRange);
+                CampusPatrol.HearVoice(avatar.position,VoiceRadius(rms));
+                session.Disturb(avatar.position);
                 stream.NextHearing=Time.time+.35f;
             }
         }

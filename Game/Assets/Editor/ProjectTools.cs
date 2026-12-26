@@ -34,6 +34,7 @@ public static class ProjectTools
             throw new System.Exception("Windows build failed: "+result.summary.result);
         File.Copy("Reports/Campus.html",output+"/Campus.html",true);
         File.WriteAllText(output+"/Visit.cmd","@echo off\r\nstart \"\" \"%~dp0LastLecture.exe\" --visit\r\n");
+        File.WriteAllText(output+"/RollCall.cmd","@echo off\r\nstart \"\" \"%~dp0LastLecture.exe\" --roll-call\r\n");
         if(File.Exists("README_RU.md")) File.Copy("README_RU.md",output+"/README_RU.txt",true);
     }
 }

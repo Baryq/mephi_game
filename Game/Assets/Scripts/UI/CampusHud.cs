@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace LastLecture
@@ -141,7 +141,7 @@ namespace LastLecture
             var oldDepth=GUI.depth;
             GUI.depth=-5;
             GUI.color=Color.white;
-            if(Playing) DrawHud();
+            if(Playing && tabletOpen) DrawTablet(); else if(Playing) DrawHud();
             else
             {
                 ui.Fill(0,0,ui.Width,ui.Height,Fade(Ink,.78f));
@@ -222,7 +222,7 @@ namespace LastLecture
             ui.Frame(x,y,size,size,selected?Gold:Fade(Ivory,hover?.65f:.25f));
             if(item!=null)
             {
-                ui.Art(Illustration(item),x+size*.08f,y+size*.04f,size*.87f,size*.87f,Color.white);
+                GearArt(item,x+size*.08f,y+size*.04f,size*.87f,size*.87f,Color.white);
                 if(item=="Фонарик") ChargeBar(x+9,y+size-10,size-18,3);
             }
             else
@@ -258,6 +258,7 @@ namespace LastLecture
                 ui.Text(WearingCloak?"ПЛАЩ НАДЕТ":"ПЛАЩ СНЯТ",w-171,24,114,30,16,WearingCloak?Safe:Ivory,ui.Bold);
                 ui.Key("C",w-51,28);
             }
+            if(!repairing) DrawCall(c,h);
             if(repairing) DrawRepair(c,h*.47f);
             else if(!Busy)
             {
@@ -268,6 +269,11 @@ namespace LastLecture
             {
                 ui.Art("Ribbon",c-294,h*.56f,588,36,Fade(Ink,.87f));
                 ui.Center(actionHint??(session.Occupied(cabinet.Id)?"Шкаф занят":"H   Спрятаться в шкафу"),c-270,h*.56f,540,36,18,Gold,ui.Bold);
+                if(holding && !awaitingHold)
+                {
+                    ui.Fill(c-126,h*.56f+36,252,4,Ink);
+                    ui.Fill(c-126,h*.56f+36,252*(1-PoseTime),4,PoseTime>.72f?Alarm:Gold);
+                }
             }
             if(focus || canKey)
             {
@@ -286,7 +292,7 @@ namespace LastLecture
             if(Equipped!=null && !Busy && !session.Ladder.Carrying)
             {
                 string hint=Equipped=="Фонарик" ? (Charge<=0?"  /  R   БАТАРЕЙКА":Torch.enabled?"  /  F   ВЫКЛ.":"  /  F   ВКЛ.") :
-                    Equipped=="Стремянка"?"  /  Q   УСТАНОВИТЬ":"";
+                    Equipped=="Стремянка"?"  /  Q   УСТАНОВИТЬ":Mobile(Equipped)?"   P  СБРОСИТЬ    T  ЗВОНОК":Equipped==Pad?"   T  КАМЕРЫ":"   P  СБРОСИТЬ";
                 ui.Center(Equipped.ToUpperInvariant()+hint,c-210,h-128,420,26,16,Ivory,ui.Bold);
             }
             for(int i=0;i<Slots.Length;i++) Slot(c-151+i*78,h-96,68,i,false);
@@ -348,12 +354,14 @@ namespace LastLecture
             ui.Art("Grid",right,y+142,421,218,Fade(Muted,.21f));
             ui.Art("Halo",right,y+142,421,218,Fade(item==Cloak?Safe:Gold,.17f));
             ui.Text(inspected==Slots.Length?"СИЗ":"0"+(inspected+1),right+16,y+153,80,22,15,Muted,ui.Mono);
-            if(item!=null) ui.Art(Illustration(item),right+96,y+135,229,229,Color.white);
+            if(item!=null) GearArt(item,right+96,y+135,229,229,Color.white);
             else ui.Art("Empty",right+160,y+200,100,100,Fade(Muted,.42f));
             ui.Text(item??"Свободный слот",right,y+370,420,39,29,Ivory,ui.Bold);
             string info;
             switch(item)
             {
+                case First: case Second: info="P   Оставь один, со второго нажми T.\nПриманка одноразовая. Остерегайся спама."; break;
+                case Pad: info=session.Linked?"T   Смотреть камеры. 1–3   Сменить канал.":"T   Соедини узлы. Не двигайся 30 секунд.\nВыход прервёт подключение."; break;
                 case Cloak:
                     info=HasCloak ? "Доза не растёт, пока плащ надет.\nНе изнашивается. Накопленную дозу не снимает." :
                         "Ищи под навесом справа от главного входа.\nПлащ останавливает накопление радиации.";
@@ -372,14 +380,15 @@ namespace LastLecture
             {
                 var action=item==Cloak ? (WearingCloak?"СНЯТЬ ПЛАЩ":"НАДЕТЬ ПЛАЩ") :
                     inspected==Selected?"УБРАТЬ ИЗ РУК":"ВЗЯТЬ В РУКИ";
-                if(ui.Button("E     "+action,right,y+497,421,50,true)) UseInspected();
+                if(ui.Button("E     "+action,right,y+497,238,50,true)) UseInspected();
+                if(ui.Button("P    СБРОСИТЬ",right+247,y+497,174,50)) Discard(inspected);
             }
             else ui.Text("1–4   Выбор слота",right,y+500,410,40,17,Ivory,ui.Mono);
         }
 
-        static readonly string[] Controls={"WASD","SHIFT","CTRL","SPACE","E","1–4","TAB","C","F  /  R","Q","G  /  V"};
+        static readonly string[] Controls={"WASD","SHIFT","CTRL","SPACE","E","1–4","TAB","C","F  /  R","Q","P  T  G  V"};
         static readonly string[] Functions={"Движение","Тихий шаг","Присесть  /  подсадить у окна","Прыжок  /  перелезть  /  контакт","Действие · удерживать для ключа",
-            "Взять или убрать предмет","Инвентарь","Надеть или снять плащ","Фонарь  /  батарейка","Поставить стремянку","Шум  /  переключить микрофон"};
+            "Взять или убрать предмет","Инвентарь","Надеть или снять плащ","Фонарь  /  батарейка","Поставить стремянку","Сброс  /  связь  /  шум  /  микрофон"};
 
         void DrawPause(float x,float y)
         {
@@ -403,6 +412,7 @@ namespace LastLecture
             ui.Text("ЛОКАЛЬНАЯ ИГРА",right,y+140,390,26,17,Gold,ui.Bold);
             ui.Text("H   Спрятаться в шкафу     /     E   Выйти",right,y+397,422,24,17,Ivory);
             ui.Text("Микрофон включён по умолчанию. NPC слышат речь.",right,y+429,430,25,16,Muted);
+            ui.Text("ПКМ   Удерживать закрытую дверь до 4 секунд",right,y+460,430,25,16,Ivory);
             ui.Text(session.Status,right,y+178,420,28,17,Muted);
             if(!session.Active)
             {

@@ -13,7 +13,37 @@ namespace LastLecture
         bool repairing;
         WorldAction generator;
         internal int PowerCycle { get; private set; }
-        internal string PowerSnapshot => "W|"+PowerCycle+"|"+(Power?1:0);
+        const float Lockout=60;
+        readonly float[] lockouts=new float[2];
+        internal string PowerSnapshot => "W|"+PowerCycle+"|"+(Power?1:0)+"|"+
+            Mathf.CeilToInt(lockouts[0]*1000)+"|"+Mathf.CeilToInt(lockouts[1]*1000);
+        internal float BlockedFor(WorldAction unit) => lockouts[CampusWorld.Generators.IndexOf(unit)];
+        internal string GeneratorPrompt(WorldAction unit)
+        {
+            if(Power) return "Генератор работает";
+            int seconds=Mathf.CeilToInt(BlockedFor(unit));
+            return seconds>0 ? $"Блокировка {unit.Id}  ·  {seconds/60}:{seconds%60:00}" : "Запустить генератор "+unit.Id;
+        }
+        internal void ApplyPowerSnapshot(int cycle,bool on,int first,int second)
+        {
+            lockouts[0]=Mathf.Clamp(first*.001f,0,Lockout);
+            lockouts[1]=Mathf.Clamp(second*.001f,0,Lockout);
+            if(PowerCycle!=cycle || Power!=on) SetPowerState(on,cycle);
+            if(repairing && (on || BlockedFor(generator)>0))
+            {
+                Message(GeneratorPrompt(generator));
+                StopRepair();
+            }
+        }
+        internal void ResolveAttempt(WorldAction unit,bool success)
+        {
+            if(session.IsClient || Power || BlockedFor(unit)>0) return;
+            if(success) { RestorePower(); return; }
+            lockouts[CampusWorld.Generators.IndexOf(unit)]=Lockout;
+            if(repairing && generator==unit) { StopRepair(); Message(GeneratorPrompt(unit)); }
+            CampusPatrol.Distraction(unit.transform.position);
+            session.SyncPower();
+        }
         float remaining, feedback, sector;
         int contacts;
         bool miss;
@@ -24,7 +54,7 @@ namespace LastLecture
 
         internal void StartRepair(WorldAction target)
         {
-            if(Power) { Message("Генератор уже работает"); return; }
+            if(Power || BlockedFor(target)>0) { Message(GeneratorPrompt(target)); return; }
             if(Busy || session.Ladder.Carrying || session.Ladder.Waiting) return;
             generator=target;
             repairing=true;
@@ -55,18 +85,16 @@ namespace LastLecture
             // Score the pointer the player saw on the last rendered frame.
             if(!press && PoseTime<1) { PoseTime=Mathf.Min(1,PoseTime+dt/(2.4f-.18f*contacts)); return; }
             miss=!press || Mathf.Abs(Mathf.DeltaAngle(Needle,sector))>HalfWidth;
-            if(miss)
+            if(miss || ++contacts==3)
             {
-                contacts=0;
-                session.Noise(generator.transform.position);
-            }
-            else if(++contacts==3)
-            {
+                var unit=generator;
+                if(miss) contacts=0;
                 StopRepair();
-                session.RequestPower();
+                session.Attempt(unit,!miss);
+                if(miss) Message("Срыв запуска! "+unit.Id+" заблокирован на 60 с");
                 return;
             }
-            feedback=miss?.72f:.34f;
+            feedback=.34f;
             NextContact();
         }
         void StopRepair()
@@ -87,7 +115,9 @@ namespace LastLecture
         }
         internal void AdvancePower(float dt)
         {
-            if(!Power || Visiting || Won || session.IsClient) return;
+            if(Visiting || Won) return;
+            for(int i=0;i<lockouts.Length;i++) lockouts[i]=Mathf.Max(0,lockouts[i]-dt);
+            if(!Power || session.IsClient) return;
             remaining-=dt;
             if(remaining>0) return;
             SetPowerState(false,PowerCycle+1);
@@ -133,13 +163,13 @@ namespace LastLecture
             ui.Fill(c-2,y-140,4,50,Gold);
             ui.Fill(c-6,y-141,12,6,Gold);
             GUI.matrix=matrix;
-            ui.Center("ДГУ   /   Б",c-82,y-69,164,26,17,Muted,ui.Mono);
-            ui.Center(feedback>0?(miss?"СБОЙ":"КОНТАКТ"):"ЗАПУСК",c-88,y-40,176,48,30,feedback>0?(miss?Alarm:Safe):Ivory,ui.Bold);
+            ui.Center("ДГУ   /   "+generator.Id,c-82,y-69,164,26,17,Muted,ui.Mono);
+            ui.Center(feedback>0?"КОНТАКТ":"ЗАПУСК",c-88,y-40,176,48,30,feedback>0?Safe:Ivory,ui.Bold);
             for(int i=0;i<3;i++) ui.Fill(c-49+i*35,y+18,28,6,i<contacts?Safe:Fade(Muted,.44f));
             ui.Center(contacts+" / 3",c-70,y+31,140,26,17,Ivory,ui.Mono);
             ui.Fill(c-206,y+160,412,62,Fade(Ink,.93f));
             ui.Center("ПРОБЕЛ    /    Попади в зелёный сектор",c-202,y+162,404,32,20,Ivory,ui.Bold);
-            ui.Center(feedback>0 && miss?"Шум привлёк патруль":"E   /   Прервать запуск",c-200,y+192,400,24,16,feedback>0 && miss?Alarm:Muted);
+            ui.Center("Ошибка блокирует ДГУ на 60 с     /     E   Отмена",c-200,y+192,400,24,16,Muted);
         }
     }
 }

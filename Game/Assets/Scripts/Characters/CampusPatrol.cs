@@ -183,19 +183,34 @@ namespace LastLecture
                 if(blocker.transform!=CampusGame.Instance.Player) return false;
             return true;
         }
-        public static void Distraction(Vector3 point)
-        {
-            foreach(var p in all) if(p && Vector3.Distance(p.transform.position,point)<18)
-            { p.destination=point; p.investigateUntil=Time.time+7; }
-        }
-        public static void HearVoice(Vector3 point,float range)
+        readonly PatrolRoute route=new PatrolRoute();
+        HingedDoor pushing;
+        float pressure,waitForSwing,scan,attention;
+        Quaternion facing;
+        public static void Distraction(Vector3 point) => Hear(point,18);
+        public static void HearVoice(Vector3 point,float range) => Hear(point,range);
+        internal static void HearStep(Vector3 point) => Hear(point,Footsteps.Range);
+        internal static bool Nearby(Vector3 point,float radius) =>
+            all.Exists(p=>p && (p.transform.position-point).sqrMagnitude<radius*radius);
+        static void Hear(Vector3 point,float range)
         {
             foreach(var p in all)
-                if(p && !p.chasing && Vector3.Distance(p.transform.position,point)<range)
-                {
-                    p.destination=point;
-                    p.investigateUntil=Time.time+Mathf.Max(5,range/1.55f+1);
-                }
+            {
+                if(!p || (p.chasing && p.lost<.15f)) continue;
+                var delta=point-p.transform.position;
+                if(Mathf.Abs(delta.y)>2.25f || delta.sqrMagnitude>=range*range) continue;
+                float radius=range;
+                if(Physics.Linecast(p.transform.position+Vector3.up*1.15f,point+Vector3.up,out var hit,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && !(hit.collider is CharacterController))
+                    radius*=hit.collider.GetComponentInParent<HingedDoor>() ? .78f : .55f;
+                float strength=radius-delta.magnitude;
+                if(strength<=0 || strength<p.attention) continue;
+                p.attention=strength*.7f;
+                p.chasing=false;
+                p.destination=point;
+                p.scan=p.pause=0;
+                p.investigateUntil=Time.time+7+delta.magnitude/2.1f;
+            }
         }
         void OnDestroy() { all.Remove(this); if(Guard==this) Guard=null; }
         internal static string Snapshot()
@@ -241,45 +256,87 @@ namespace LastLecture
                 (!game.Session.Multiplayer && Cursor.lockState!=CursorLockMode.Locked)) return;
             float best=float.PositiveInfinity;
             int id=-1;
+            bool exposed=false;
             Vector3 player=default;
             void Observe(Vector3 feet,int who,StudentPose pose)
             {
                 float dist=(feet-transform.position).sqrMagnitude;
                 if(dist>=best || pose==StudentPose.Hidden) return;
                 bool low=pose==StudentPose.Duck || pose==StudentPose.Brace;
-                if(!CanSee(feet+Vector3.up*(low?.78f:1.15f)) && !CanSee(feet+Vector3.up*(low?.52f:1.52f))) return;
-                best=dist; id=who; player=feet;
+                if(pose==StudentPose.UnderDesk)
+                {
+                    if(dist>16 || !CanSee(feet+Vector3.up*.29f)) return;
+                }
+                else if(!CanSee(feet+Vector3.up*(low?.78f:1.15f)) && !CanSee(feet+Vector3.up*(low?.52f:1.52f))) return;
+                best=dist; id=who; player=feet; exposed=pose==StudentPose.UnderDesk;
             }
             Observe(game.Player.position,game.Session.Self,game.Pose);
             foreach(var remote in game.Session.Students)
                 if(remote) Observe(remote.Feet,remote.Id,remote.Pose);
-            if(id>=0) { chasing=true; lost=0; destination=player; }
+            if(id>=0) { chasing=true; lost=scan=attention=0; destination=player; }
             else if(chasing)
             {
                 lost+=Time.deltaTime;
-                if(lost>2.5f) { chasing=false; investigateUntil=Time.time+3; }
+                if(lost>2.5f) { chasing=false; investigateUntil=Time.time+5; }
             }
-            if(id>=0 && Vector3.Distance(transform.position,player)<(guard?1.58f:1.25f))
+            if(id>=0 && (exposed || Vector3.Distance(transform.position,player)<(guard?1.58f:1.25f)))
             {
-                game.Session.Catch(id); chasing=false; return;
+                game.Session.Catch(id); chasing=false; investigateUntil=0; return;
             }
+            Navigate(game,Time.deltaTime);
+        }
+        internal void Navigate(CampusGame game,float dt)
+        {
+            attention=Mathf.Max(0,attention-10*dt);
+            if(waitForSwing>0) { waitForSwing-=dt; return; }
             Vector3 target;
-            if(chasing || Time.time<investigateUntil) target=destination;
+            bool searching=Time.time<investigateUntil;
+            if(chasing || searching) target=destination;
             else
             {
                 target=home+axis*(direction*(guard?12:8));
                 if(Vector3.Distance(transform.position,target)<.7f)
                 {
-                    pause+=Time.deltaTime;
+                    pause+=dt;
                     if(pause>(guard?7.5f:1.3f)) { direction=-direction; pause=0; }
                     return;
                 }
             }
             Vector3 d=target-transform.position; d.y=0;
-            if(d.sqrMagnitude<.16f) return;
-            transform.rotation=Quaternion.Slerp(transform.rotation,Quaternion.LookRotation(d),Time.deltaTime*5);
-            body.Move((transform.forward*(chasing?3.5f:1.55f)+Vector3.down*2)*Time.deltaTime);
-            Stride(Time.deltaTime);
+            Vector3 next=route.Next(transform.position,target,out var door);
+            if(pushing!=door) { pushing=door; pressure=0; }
+            Vector3 step=next-transform.position; step.y=0;
+            if(door)
+            {
+                transform.rotation=Quaternion.RotateTowards(transform.rotation,Quaternion.LookRotation(step),dt*250);
+                pressure+=dt;
+                if(pressure>=.32f) game.Session.PressDoor(door);
+                if(searching) investigateUntil=Mathf.Max(investigateUntil,Time.time+3);
+                if(pressure>=.65f && door.Holder<0)
+                {
+                    game.Session.PushOpen(door);
+                    waitForSwing=.48f;
+                    route.Invalidate();
+                }
+                return;
+            }
+            if(d.sqrMagnitude<.25f || step.sqrMagnitude<.001f)
+            {
+                if(searching && !chasing)
+                {
+                    if(scan==0) facing=transform.rotation;
+                    scan+=dt;
+                    transform.rotation=facing*Quaternion.Euler(0,72*Mathf.Sin(scan*2),0);
+                    if(scan>=Mathf.PI) investigateUntil=0;
+                }
+                return;
+            }
+            scan=0;
+            transform.rotation=Quaternion.RotateTowards(transform.rotation,Quaternion.LookRotation(step),dt*250);
+            if(Vector3.Dot(transform.forward,step.normalized)<.35f) return;
+            float speed=chasing?3.5f:searching?2.45f:1.55f;
+            body.Move(Vector3.ClampMagnitude(step,speed*dt)+Vector3.down*(2*dt));
+            Stride(dt);
         }
         void Stride(float step)
         {

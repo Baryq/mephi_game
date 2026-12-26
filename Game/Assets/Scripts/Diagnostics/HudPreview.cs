@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.IO;
 using UnityEngine;
@@ -12,6 +12,13 @@ namespace LastLecture
         void StartHudPreview()
         {
             var args=Environment.GetCommandLineArgs();
+            int test=Array.IndexOf(args,"--devices-check");
+            if(test>=0 && test+1<args.Length)
+            {
+                hudPreview=true; voice.enabled=false;
+                StartCoroutine(DeviceCheck(args[test+1]));
+                return;
+            }
             int i=Array.IndexOf(args,"--hud-preview");
             if(i<0 || i+1>=args.Length) return;
             hudPreview=true;
@@ -49,7 +56,7 @@ namespace LastLecture
             bool valid=Physics.Raycast(View.transform.position,View.transform.forward,out RaycastHit hit,3.2f) &&
                 hit.collider.GetComponentInParent<WorldAction>()==cape;
             focus=cape;
-            TakeTool("Фонарик"); TakeTool("Батарейка"); ReplaceBattery();
+            TakeTool("Фонарик"); BatteryInstalled();
             TakeTool("Батарейка"); TakeTool("Стремянка"); TakeTool("Ключ КПП");
             Selected=0;
             torchOn=false;
