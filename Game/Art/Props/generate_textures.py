@@ -56,8 +56,39 @@ d.text((86,205),'+',font=font(75,True),fill=(239,223,174))
 d.text((854,205),'−',font=font(75,True),fill=(239,223,174))
 im.save(out/'CellLabel.png')
 
-im=Image.new('RGB',(1024,256),(24,32,34)); d=ImageDraw.Draw(im)
-d.rectangle((0,10,1024,17),fill=(199,144,45)); d.rectangle((0,238,1024,245),fill=(199,144,45))
-d.text((350,38),'LUMEN',font=font(64,True),fill=(208,213,199))
-d.text((351,125),'FIELD  /  400',font=font(30,True),fill=(180,188,176))
-im.save(out/'TorchLabel.png')
+# Worn amber enamel on the inspection lamp. The seam faces down in the hand.
+def worn(im,seed):
+    noise=np.random.default_rng(seed)
+    d=ImageDraw.Draw(im)
+    for i in range(1100):
+        x,y=noise.integers((im.width,im.height))
+        length=int(noise.exponential(5))
+        d.line((x,y,x+length,y+int(noise.normal(0,2))),fill=(62,58,45) if i%2 else (219,185,118),width=1)
+    return Image.fromarray(np.uint8(np.clip(np.array(im)+noise.normal(0,6,(im.height,im.width,1)),0,255)))
+
+im=Image.new('RGB',(1024,256),(204,133,33)); d=ImageDraw.Draw(im)
+for j in range(0,1024,512):
+    for x in range(j+5,j+146,34):
+        d.polygon([(x,25),(x+18,25),(x-25,102),(x-43,102)],fill=(33,36,32))
+    d.text((j+164,18),'ЛУЧ  04',font=font(69,True),fill=(34,33,28))
+    d.text((j+43,118),'МИФИ   /   ИНВ. 0271',font=font(35,True),fill=(38,38,34))
+    d.line((j+36,176,j+468,176),fill=(45,43,33),width=7)
+    d.text((j+197,182),'ОТК    6 В',font=font(33,True),fill=(55,48,37))
+worn(im,39).save(out/'TorchLabel.png')
+
+# Rubberised woven fabric with a reflective hem and sewn seams.
+u,v=xx/S,yy/S
+r=np.random.default_rng(16)
+weave=np.sin(2*math.pi*(xx+yy)/6)+np.sin(2*math.pi*(xx-yy)/6)
+dye=r.normal(0,4,(S,S))+weave*2.7+6*np.cos(2*math.pi*12*u)*v
+cloth=np.zeros((S,S,3))+[169,117,43]
+cloth[(v>.897)&(v<.945)]=[225,216,157]
+cloth[(v>.85)&(v<.874)]=[47,49,43]
+cloth[(v<.03)|(v>.98)]=[58,55,43]
+for row in [32,428,451,490]:
+    cloth[row:row+2,xx[0]%9<6]=[92,70,42]
+Image.fromarray(np.uint8(np.clip(cloth+dye[:,:,None],0,255))).save(out/'Oilskin.png')
+dy,dx=np.gradient(weave*.12+dye*.007)
+n=np.stack([-dx,dy,np.ones_like(dy)],axis=2)
+n/=np.linalg.norm(n,axis=2,keepdims=True)
+Image.fromarray(np.uint8((n*.5+.5)*255)).save(out/'Oilskin_Normal.png')

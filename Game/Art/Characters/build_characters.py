@@ -8,6 +8,7 @@ bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete(use_global=False)
 
 colors = {
+    'Ash':(.48,.45,.36),'Clay':(.25,.22,.18),'Void':(.002,.003,.004),'Glint':(1,.87,.47),
     'SkinWarm': (.62,.38,.25), 'SkinLight': (.76,.52,.37), 'SkinDeep': (.38,.22,.15),
     'HairDark': (.055,.039,.033), 'HairGrey': (.36,.34,.30), 'HairBrown': (.19,.085,.043),
     'Navy': (.035,.065,.12), 'Charcoal': (.065,.075,.085), 'Olive': (.16,.19,.12),
@@ -78,31 +79,60 @@ variants=[
 for idx,(name,coat,skin,hair,accent,guard) in enumerate(variants):
     collection=bpy.data.collections.new(name); bpy.context.scene.collection.children.link(collection)
     root=pivot('Character', (0,0,0),None)
-    loft('Jacket',[(.88,.205,.135,0),(1.00,.20,.14,0),(1.28,.245,.15,0),(1.43,.235,.13,0),(1.48,.105,.10,0)],coat,root)
-    ball('Neck',(0,0,1.49),(.085,.085,.13),skin,root)
-    ball('Head',(0,-.015,1.68),(.145,.135,.195),skin,root)
-    ball('Nose',(0,-.145,1.67),(.033,.043,.041),skin,root)
-    ball('Mouth',(0,-.139,1.613),(.042,.008,.009),'Burgundy',root)
-    for s in (-1,1):
-        ball('Ear',(s*.145,0,1.66),(.035,.035,.058),skin,root)
-        ball('Side hair',(s*.127,.025,1.735),(.029,.095,.073),hair,root)
-        ball('Eye',(s*.061,-.133,1.705),(.027,.014,.017),'Eye',root)
-        box('Brow',(s*.063,-.134,1.744),(.071,.018,.018),hair,root,.008)
-    ball('Hair',(0,.016,1.795),(.151,.14,.105),hair,root)
-    ball('Back hair',(0,.085,1.71),(.14,.08,.14 if idx==1 else .095),hair,root)
-    if idx==2:
-        ball('Beard',(0,-.09,1.57),(.105,.068,.071),hair,root)
+    # Each head has its own leaning pivot. Keep the same joint axes as the patrol rig.
+    hem=(.77,.52,.71,.87)[idx]
+    loft('Jacket',[(hem,.266,.202,0),(.94,.228,.17,0),(1.095,.177,.125,.01),
+        (1.29,.227,.157,0),(1.41,.253,.14,0),(1.482,.136,.10,0)],coat,root)
+    loft('Neck',[(1.42,.09,.08,0),(1.53,.057,.063,-.027),(1.68,.065,.072,-.07)],'Ash',root)
+    head=pivot('MaskPivot',(0,-.074,1.703),root)
+    head.rotation_euler=(.06,(-.21,.34,-.11,.1)[idx],0)
+    loft('Face',[(-.176,.031,.044,-.061),(-.156,.063,.071,-.046),(-.1,.084,.093,-.035),
+                 (-.033,.115,.115,-.014),(.055,.122,.125,0),(.125,.108,.107,.005),
+                 (.168,.068,.072,.005),(.18,.02,.02,0)],'Ash',head)
+    ball('Hair',(0,.041,.11),(.133,.121,.092),hair,head)
+    ball('Nape',(0,.081,.017),(.105,.078,.131),hair,head)
     if idx==1:
-        ball('Hair bun',(0,.14,1.77),(.091,.085,.088),hair,root)
-    if idx==0:
-        for s in (-1,1):
-            box('Glasses frame',(s*.064,-.151,1.707),(.09,.018,.053),'Leather',root,.012)
-            box('Lens tint',(s*.064,-.162,1.709),(.071,.009,.034),'Blue',root,.007)
-        box('Bridge',(0,-.16,1.714),(.035,.015,.012),'Leather',root)
+        ball('Bun',(0,.157,.106),(.095,.075,.09),hair,head)
+    for s in (-1,1):
+        ball('Ear',(s*.115,0,-.016),(.019,.026,.046),'Ash',head)
+        ball('Temple',(s*.109,.014,.052),(.021,.055,.083),hair,head)
+        eye=ball('Hollow',(s*.053,-.115,.026),(.048,.026,.033),'Void',head)
+        eye.rotation_euler.y=s*-.26
+        brow=ball('Brow',(s*.054,-.112,.057),(.06,.018,.012),'Clay',head)
+        brow.rotation_euler.y=s*-.18
+        ball('Glint',(s*.05,-.141,.021),(.009,.005,.011),'Glint',head)
+        for k in range(3):
+            u=s*(.033+.017*k)
+            panel('Streak',[(u,-.138,.013),(u+s*.014,-.138,.01),(u+s*.009,-.13,-.084+.023*k)],'Void',head)
+        if idx==0:
+            bpy.ops.mesh.primitive_torus_add(major_radius=.044,minor_radius=.004,major_segments=22,
+                minor_segments=6,location=(s*.054,-.144,.022),rotation=(math.pi/2,0,0))
+            finish(bpy.context.object,'Glasses','Brass',head)
+        if idx==1:
+            for j in range(4):
+                strand=ball('Lock',(s*(.088+.013*j),-.024+.038*j,-.084),(.027,.043,.203-.013*j),hair,head)
+                strand.rotation_euler.y=-s*.08
+    if idx==0: box('Bridge',(0,-.144,.028),(.03,.006,.007),'Brass',head,.002)
+    ball('Nose',(0,-.125,-.024),(.018,.023,.042),'Clay',head)
     if guard:
-        ball('Cap',(0,.005,1.84),(.17,.155,.095),'Navy',root)
-        box('Cap visor',(0,-.155,1.805),(.25,.16,.026),'Leather',root)
-        ball('Cap badge',(0,-.143,1.85),(.035,.012,.043),'Brass',root)
+        ball('Cap',(0,.019,.137),(.161,.148,.066),'Navy',head)
+        box('Cap visor',(0,-.134,.093),(.247,.17,.017),'Leather',head)
+        ball('Cap badge',(0,-.13,.14),(.027,.011,.036),'Brass',head)
+        ball('Respirator',(0,-.116,-.094),(.103,.078,.095),'Sole',head)
+        for s in (-1,1):
+            box('Filter',(s*.086,-.164,-.1),(.063,.074,.08),'Olive',head)
+            for k in range(4): box('Vent',(s*.086,-.202,-.122+.015*k),(.045,.004,.006),'Eye',head,0)
+    else:
+        if idx==2:
+            ball('Lower jaw',(0,-.112,-.115),(.09,.052,.109),hair,head)
+        sz=(.037,.067,.056)[idx]
+        front=-.166 if idx==2 else -.132
+        ball('Mouth',(0,front,-.102),(.059,.017,sz),'Void',head)
+        for s in [-1,1]:
+            panel('Fissure',[(s*.028,front-.009,-.085),(s*.047,front,-.106),(s*.097,-.102,-.043)],'Void',head)
+        for j in range(-3,4):
+            box('Tooth',(.012*j,front-.013,-.106+sz*.78-abs(j)*.003),(.009,.007,.012+.003*(j%3)),'Clay',head,.001)
+    if guard:
         box('Belt',(0,0,.98),(.415,.29,.06),'Leather',root)
         box('Buckle',(0,-.154,.98),(.07,.025,.048),'Brass',root)
         box('Badge',(.115,-.145,1.34),(.068,.025,.085),'Brass',root)
@@ -124,15 +154,30 @@ for idx,(name,coat,skin,hair,accent,guard) in enumerate(variants):
         ball('Button',(.025,-.15,z),(.014,.009,.014),'Brass' if guard else 'Leather',root)
     for s,label in ((-1,'L'),(1,'R')):
         leg=pivot('Leg_'+label,(s*.108,0,.92),root)
-        loft('Trouser', [(-.79,.078,.084,0),(-.43,.087,.095,-.012),(-.19,.102,.107,0),(0,.105,.11,0)],'Charcoal',leg)
+        loft('Trouser', [(-.79,.078,.084,0),(-.43,.087,.095,-.012),(-.19,.086,.092,0),(0,.088,.085,0)],'Charcoal',leg)
         box('Shoe',(0,-.059,-.854),(.17,.32,.13),'Leather',leg,.042)
         box('Sole',(0,-.06,-.916),(.18,.33,.035),'Sole',leg,.012)
         arm=pivot('Arm_'+label,(s*.235,0,1.405),root)
-        ball('Shoulder',(0,0,-.035),(.105,.115,.115),coat,arm)
-        loft('Sleeve',[(-.52,.066,.071,0),(-.25,.079,.087,0),(-.05,.094,.105,0)],coat,arm)
-        ball('Hand',(0,-.006,-.59),(.068,.065,.115),skin,arm)
+        ball('Shoulder',(0,0,-.039),(.086,.098,.103),coat,arm)
+        loft('Sleeve',[(-.573,.054,.064,-.048),(-.54,.06,.066,-.042),(-.36,.063,.072,.006),
+            (-.315,.071,.084,.015),(-.284,.061,.072,.015),(-.063,.084,.098,0)],coat,arm)
+        ball('Palm',(0,-.058,-.619),(.046,.044,.083),'Ash',arm)
+        for j in range(4):
+            finger=ball('Finger',((j-1.5)*.021,-.08,-.713),(.011,.013,.081-.009*abs(j-1)),'Clay',arm)
+            finger.rotation_euler=(.23,(1.5-j)*.069,0)
+        ball('Thumb',(-s*.048,-.088,-.648),(.016,.017,.05),'Clay',arm).rotation_euler.y=.39*s
+        arm.rotation_euler.y=-s*(.072+.035*idx)
         if guard:
             box('Shoulder tab',(0,0,-.015),(.17,.16,.035),'Blue',arm)
+    # Batch fine details by moving joint and material before FBX export.
+    for joint in [o for o in collection.objects if o.type=='EMPTY']:
+        for mat in materials.values():
+            group=[part for part in joint.children if part.type=='MESH' and part.data.materials[0]==mat]
+            if len(group)<2: continue
+            bpy.ops.object.select_all(action='DESELECT')
+            for o in group: o.select_set(True)
+            bpy.context.view_layer.objects.active=group[0]
+            bpy.ops.object.join()
     bpy.ops.object.select_all(action='DESELECT')
     for o in collection.objects: o.select_set(True)
     bpy.context.view_layer.objects.active=root
