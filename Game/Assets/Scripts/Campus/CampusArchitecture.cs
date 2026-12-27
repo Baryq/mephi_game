@@ -14,6 +14,10 @@ namespace LastLecture
         {
             Box("Перекрытие",V((left+right)/2,y-.09f,(back+front)/2),V(right-left,.18f,front-back),finish?finish:floor);
         }
+        // Keep the walkable surface and its visible dimensions together.
+        static void Sill(Vector3 center,Vector3 size,Material finish)
+            => Box("Подоконник",center,size,finish);
+
         // Straight facade with regular bays and optional doorways. Local +Z points outside.
         static void Facade(float x,float y,float z,float yaw,float width,params float[] doors)
         {
@@ -39,7 +43,7 @@ namespace LastLecture
                         Detail(V(u,1.74f,.24f),V(bay-.31f,1.75f,.05f),j%7==2?litGlass:facadeGlass);
                         Detail(V(u,1.74f,.28f),V(.055f,1.76f,.04f),ice);
                         Detail(V(u,1.22f,.28f),V(bay-.31f,.055f,.04f),ice);
-                        Detail(V(u,.81f,.23f),V(bay-.08f,.055f,.3f),limestone);
+                        Sill(V(u,.81f,.23f),V(bay-.08f,.055f,.3f),limestone);
                     }
                 }
                 if(i==doors.Length) break;
@@ -52,83 +56,53 @@ namespace LastLecture
         static void BuildMainFloor(int f)
         {
             float y=f*H;
-            // Keep the central void clear for the split flights and the headroom above them.
-            if(f==0) Slab(-13.8f,13.8f,58,87,y);
-            else
-            {
-                Slab(-13.8f,13.8f,58,66,y);
-                Slab(-13.8f,13.8f,75,87,y,hallFloor);
-                foreach(int s in Both) Slab(s*12.15f-1.65f,s*12.15f+1.65f,66,75,y,hallFloor);
-                Facade(0,y,87,0,27.6f);
-            }
-            if(f==3) Slab(-13.8f,13.8f,58,87,y+H,wall);
+            HallDeck(f);
             foreach(int s in Both)
             {
                 Slab(s*42.9f-29.1f,s*42.9f+29.1f,58,70.5f,y);
                 Slab(s*39.9f-26.1f,s*39.9f+26.1f,70.5f,80,y);
-                if(f==3) Slab(s*42.9f-29.1f,s*42.9f+29.1f,58,80,y+H,wall);
+                if(f==3)
+                {
+                    Slab(s*42.9f-29.1f,s*42.9f+29.1f,67.5f,70.5f,y+H,wall);
+                    Slab(s*69-3,s*69+3,70.5f,80,y+H,wall);
+                }
                 Facade(s*42.9f,y,80,0,58.2f,f==0 ? new[]{s*26.1f}:new float[0]);
-                Facade(s*13.8f,y,83.5f,s*90,7);
-                Facade(s*72,y,69,s*90,22,CampusLayout.MainLink(f)?new[]{0f}:new float[0]);
+                if(f==3) Facade(s*72,y,73.75f,s*90,12.5f,s*4.75f);
+                else Facade(s*72,y,69,s*90,22,CampusLayout.MainLink(f)?new[]{0f}:new float[0]);
                 // Where the links meet a room partition only the corridor is left open.
                 if(f==0) Facade(s*42.9f,y,58,180,58.2f,s*2.9f);
                 else if(f!=3) Facade(s*42.9f,y,58,180,58.2f);
                 else
                 {
-                    Facade(s*69,y,58,180,6);
-                    GlassWall(V(s*39.9f,y,58),180,52.2f);
-                    for(int i=0;i<6;i++)
-                    {
-                        float u=s*(19+i*8.6f);
-                        Bench(V(u,y,59),0);
-                        Plant(V(u+1.85f,y,59));
-                        Lamp(V(u,y+3.1f,62),false);
-                    }
+                    GlassWall(V(s*69,y,67.5f),180,6,true);
+                    Sill(V(s*69,y+.89f,67.84f),V(6,.07f,.65f),porcelain);
+                    Radiator(V(s*69,y,67.77f),0,1.22f);
+                    // The third floor roof continues towards the courtyard below the windows.
+                    GlassWall(V(s*39.9f,y,67.5f),180,52.2f,true);
+                    GalleryWindows(s,y);
                 }
                 StairBay(V(s*69,y,70.5f),0,f,4,false,f==0,true,9.5f);
                 Corridor(V(s*42.9f,y,69),0,58.2f,0,f);
+                MainPassage(s,f);
                 if(f==0) Spur(s);
             }
-            // The central rear block is reached around either side of the grand staircase.
-            foreach(int s in Both)
-            {
-                if(f==0) ServiceFacade(s*11.65f,y,58,4.3f,s*11.65f,Access.Vault);
-                else Facade(s*11.65f,y,58,180,4.3f);
-                Facade(s*9.5f,y,40.5f,s*90,35);
-                Lamp(V(s*11.6f,y+3.1f,62.2f),false);
-                Box("Ограждение зала",V(s*13.76f,y+1.7f,62.75f),V(.12f,H,9.5f),hallPlaster);
-            }
-            Facade(0,y,23,180,19);
-            Slab(-9.5f,9.5f,23,58,y);
-            if(f==3) Slab(-9.5f,9.5f,23,58,y+H,wall);
-            Lamp(V(0,y+3.1f,55.4f),false);
-            Lamp(V(0,y+3.1f,62.5f),false);
-            for(int i=-2;i<=2;i++) Lamp(V(i*5,y+3.11f,73),false);
-            if(f>0) foreach(int side in Both) Lamp(V(side*10,y+3.1f,82),false);
         }
 
         static void Spur(int side)
         {
             float x=side*40;
-            Slab(x-1.5f,x+1.5f,42,67.5f,0);
+            Slab(x-1.5f,x+1.5f,45,67.5f,0);
             Slab(x-1.5f,x+1.5f,42,58,H,wall);
-            foreach(int s in Both)
-            {
-                GlassWall(V(x+s*1.5f,0,50),s*90,16);
-                Facade(x+s*9,0,33,s*90,18);
-                Facade(x+s*5.25f,0,42,0,7.5f);
-            }
-            Facade(x,0,24,180,18);
-            Slab(x-9,x+9,24,42,0);
-            Slab(x-9,x+9,24,42,H,wall);
-            for(int i=0;i<4;i++) Lamp(V(x,3.04f,45+i*6),false);
-            Header(V(x,0,67.4f),180,side<0?"А-100":"Б-100");
+            SpurGallery(x);
+            for(int i=0;i<4;i++) Lamp(V(x,i<3?3.062f:3.17f,44+i*6),false);
+            SpurDetails(side);
+            Header(V(x,0,67.4f),0,side>0?"А-100":"Б-100");
         }
 
         static void BuildWingFloor(int side,int f)
         {
             float y=f*H,x=side*99;
-            bool b=side==1;
+            bool b=side<0;
             // Inner service core, courtyard entrance and an unobstructed main aisle.
             Slab(x-1.5f,x+1.5f,0,94,y);
             Slab(x+side*6.25f-4.75f,x+side*6.25f+4.75f,0,94,y);
@@ -152,7 +126,7 @@ namespace LastLecture
             Corridor(V(x,y,(CampusLayout.EndOfCorridor(f)+1)/2),90,CampusLayout.EndOfCorridor(f)-1,b?2:1,f);
             foreach(int z in new[]{6,69})
             {
-                Lamp(V(u,y+3.08f,z),b);
+                Lamp(V(u,y+3.175f,z),b);
                 if(z==69) Bench(V(u,y,71.44f),180);
                 if(z==6 && f>1) Plant(V(side*89,y,5.8f));
             }
@@ -170,7 +144,7 @@ namespace LastLecture
             Facade(x,y,61.5f,180,16);
             GlassWall(V(x,y,70.5f),0,16,true);
             Corridor(V(x,y,69),0,16,3,f);
-            Header(V(side*71.8f,y,69),side*90,side<0?"КОРПУС А":"КОРПУС Б");
+            LinkDetails(side,f);
             if(f!=1) return;
             foreach(int dx in new[]{-1,1})
             {
@@ -182,11 +156,11 @@ namespace LastLecture
                 }
                 Detail(V(xx,3.08f,66),V(.6f,.24f,9),limestone);
             }
-            if(side>0)
+            if(side<0)
             {
-                Detail(V(x,3.02f,70.4f),V(6.6f,.38f,.32f),blue);
-                FrontText("ДОРОГУ ОСИЛИТ ИДУЩИЙ",V(x,3.02f,70.58f),.18f);
-                foreach(int s in Both) Detail(V(x+s*3,1.42f,70.3f),V(.55f,2.85f,.06f),blue);
+                Detail(V(x,3.64f,70.72f),V(7.6f,.58f,.33f),blue);
+                FrontText("ДОРОГУ ОСИЛИТ ИДУЩИЙ",V(x,3.64f,70.9f),.27f);
+                foreach(int s in Both) Detail(V(x+s*3,1.68f,70.63f),V(.55f,3.36f,.06f),blue);
             }
         }
 
@@ -197,14 +171,20 @@ namespace LastLecture
             Slab(x-16,x+16,4.5f,7.5f,H*2,wall);
             foreach(int s in Both) GlassWall(V(x,H,6+s*1.5f),s<0?180:0,32);
             Corridor(V(x,H,6),0,32,4,1);
-            Header(V(side*56.3f,H,6),side*90,side<0?"А":"Б");
+            Header(V(side*56.3f,H,6),side*90,side>0?"А":"Б");
         }
 
         static void OutdoorDoor(Vector3 p,float yaw,string name)
         {
             var old=frame;
             frame=Matrix4x4.TRS(p,Yaw(yaw),Vector3.one);
-            HingedDoor.Create(root,p,Yaw(yaw),2.95f,2.57f,.1f,bronze,metal,
+            foreach(int s in Both)
+            {
+                Box("Боковое остекление",V(s*1.1f,1.285f,0),V(.8f,2.57f,.085f),EntranceGlass);
+                Detail(V(s*.74f,1.285f,0),V(.08f,2.57f,.14f),bronze);
+                Detail(V(s*1.1f,.15f,0),V(.8f,.3f,.14f),bronze);
+            }
+            HingedDoor.Create(root,p,Yaw(yaw),1.4f,2.57f,.1f,bronze,metal,
                 "entry-"+p.x+"-"+p.z,false,false,true);
             Detail(V(0,2.84f,.22f),V(3.2f,.43f,.12f),blue);
             FrontText(name,V(0,2.84f,.29f),.23f);

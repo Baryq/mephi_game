@@ -8,6 +8,10 @@ namespace LastLecture
         CampusGame game;
         bool legend=true;
         int wing,level;
+        // The last benches are nearly a storey above the door, still on floor 1.
+        static int VisitLevel(Vector3 p) =>
+            Mathf.Abs(Mathf.Abs(p.x)-40)<9 && p.z>24 && p.z<42
+                ? 0 : Mathf.RoundToInt(p.y/CampusLayout.StoreyHeight);
         void Start()
         {
             game=GetComponent<CampusGame>();
@@ -22,22 +26,30 @@ namespace LastLecture
         {
             if(!game.Playing) return;
             if(Input.GetKeyDown(KeyCode.F1)) legend=!legend;
+            if(Input.GetKeyDown(KeyCode.F6) || Input.GetKeyDown(KeyCode.F7))
+            {
+                string number=Input.GetKeyDown(KeyCode.F6)?"А-100":"Б-100";
+                var hall=CampusLayout.Rooms(0,0).Find(r=>r.Number==number);
+                bool approach=Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+                game.Teleport(hall.Center+new Vector3(0,.1f,approach?23f:-5.95f));
+                return;
+            }
             bool jump=false;
             for(int i=0;i<4;i++)
                 if(Input.GetKeyDown((KeyCode)((int)KeyCode.F2+i))) { wing=i; level=0; jump=true; }
             if(Input.GetKeyDown(KeyCode.PageUp) || Input.GetKeyDown(KeyCode.PageDown))
             {
                 var p=game.Player.position;
-                wing=Mathf.Abs(p.x)>=88?(p.x<0?1:2):p.z<17?3:0;
-                level=Mathf.Clamp(Mathf.RoundToInt(p.y/CampusLayout.StoreyHeight)
+                wing=Mathf.Abs(p.x)>=88?(p.x>0?1:2):p.z<17?3:0;
+                level=Mathf.Clamp(VisitLevel(p)
                     +(Input.GetKeyDown(KeyCode.PageUp)?1:-1),0,wing==3?1:3);
                 jump=true;
             }
             if(jump)
             {
                 float y=level*CampusLayout.StoreyHeight+.1f;
-                Vector3 p=wing==0?new Vector3(0,y+(level==0?.44f:0),78.1f):
-                    wing==3?new Vector3(44,y,6):new Vector3(wing==1?-99:99,y,69);
+                Vector3 p=wing==0?new Vector3(0,y,level==0?73.1f:CampusLayout.MainAxis):
+                    wing==3?new Vector3(44,y,6):new Vector3(wing==1?99:-99,y,69);
                 game.Teleport(p);
             }
         }
@@ -46,12 +58,13 @@ namespace LastLecture
         {
             if(!legend || !game || !game.Playing) return;
             var p=game.Player.position;
-            int floor=Mathf.Clamp(1+Mathf.RoundToInt(p.y/CampusLayout.StoreyHeight),1,4);
+            int floor=Mathf.Clamp(1+VisitLevel(p),1,4);
             var style=new GUIStyle(GUI.skin.box) {fontSize=14,alignment=TextAnchor.MiddleCenter};
             style.normal.textColor=new Color(.91f,.93f,.96f);
-            GUI.Box(new Rect(Screen.width/2f-275,88,550,48),
+            GUI.Box(new Rect(Screen.width/2f-350,Screen.height-168,700,64),
                 "ОСМОТР     /     этаж "+floor+"      X "+p.x.ToString("F1")+"     Z "+p.z.ToString("F1")+
-                "\nF2   Г      F3   А      F4   Б      F5   50       PgUp / PgDn   этаж       F1   скрыть",style);
+                "\nF2   Г      F3   А      F4   Б      F5   50      PgUp / PgDn   этаж      F1   скрыть"+
+                "\nF6   А-100      F7   Б-100      Shift + F6 / F7   начало перехода",style);
         }
     }
 }

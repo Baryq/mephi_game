@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace LastLecture
@@ -31,7 +31,7 @@ namespace LastLecture
         internal void Impact()
         {
             if(!impact) impact=Resources.Load<AudioClip>("DoorImpact");
-            if(impact) AudioSource.PlayClipAtPoint(impact,transform.position+Vector3.up*1.25f,.9f);
+            if(impact) AudioSource.PlayClipAtPoint(impact,transform.position+Vector3.up*1.25f,.9f*CampusGame.EffectLevel);
         }
         internal string Snapshot => $"H|{Id}|{Holder}|{Mathf.CeilToInt(Strength*1000)}|{Mathf.CeilToInt(Rest*1000)}|{Mathf.CeilToInt(Forced*1000)}";
         internal bool WithinReach(Vector3 feet)
@@ -47,6 +47,8 @@ namespace LastLecture
         static GameObject Part(Transform parent,string name,Vector3 position,Vector3 size,Material material)
         {
             var g=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            if(parent.TryGetComponent<HingedDoor>(out var door) && door.IsCabinet)
+                g.layer=CampusWorld.Furnishings;
             g.name=name; g.transform.SetParent(parent,false);
             g.transform.localPosition=position; g.transform.localScale=size;
             g.GetComponent<Renderer>().sharedMaterial=material;
@@ -55,7 +57,7 @@ namespace LastLecture
 
         public static HingedDoor Create(Transform parent,Vector3 position,Quaternion rotation,
             float width,float height,float depth,Material wood,Material metal,string id,bool cabinet,bool battery,
-            bool glazed=false,bool inward=false,bool locked=false)
+            bool glazed=false,bool inward=false,bool locked=false,bool doubleLeaf=false)
         {
             var root=new GameObject(cabinet?"Шкаф":"Дверь аудитории");
             root.transform.SetParent(parent);
@@ -94,16 +96,18 @@ namespace LastLecture
                 }
                 door.contents.SetActive(false);
             }
-            for(int side=-1;side<=1;side+=2)
+            bool paired=cabinet || doubleLeaf;
+            for(int side=-1;side<=(paired?1:-1);side+=2)
             {
                 var hinge=new GameObject("Hinge").transform;
                 hinge.SetParent(root.transform,false);
                 hinge.localPosition=new Vector3(side*width/2,0,0);
                 hinge.gameObject.AddComponent<DoorLeaf>();
                 door.hinges.Add(hinge);
-                float leaf=width/2;
+                float leaf=paired?width/2:width;
                 var panel=Part(hinge,"Door panel",new Vector3(-side*leaf/2,height/2,0),
                     new Vector3(leaf-.018f,height-.025f,.055f),wood);
+                if(id.StartsWith("room-",System.StringComparison.Ordinal)) panel.layer=CampusWorld.IndoorFixtures;
                 var action=panel.AddComponent<WorldAction>(); action.Door=door;
                 // One draw per material and hinge. Keep the original solid action panel.
                 var cube=panel.GetComponent<MeshFilter>().sharedMesh;
@@ -193,12 +197,9 @@ namespace LastLecture
         {
             float target=IsOpen?105:0;
             angle=Mathf.MoveTowards(angle,target,(IsCabinet?385:220)*Time.deltaTime);
-            if(hinges.Count==2)
-            {
-                float swing=Inward?-angle:angle;
-                hinges[0].localRotation=Quaternion.Euler(0,-swing,0);
-                hinges[1].localRotation=Quaternion.Euler(0,swing,0);
-            }
+            float swing=Inward?-angle:angle;
+            hinges[0].localRotation=Quaternion.Euler(0,-swing,0);
+            if(hinges.Count==2) hinges[1].localRotation=Quaternion.Euler(0,swing,0);
             if(angle==target) enabled=false;
         }
     }

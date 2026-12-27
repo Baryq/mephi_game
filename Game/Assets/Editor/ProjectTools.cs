@@ -20,10 +20,11 @@ public static class ProjectTools
     }
 
     [MenuItem("Last Lecture/Build Windows")]
-    public static void BuildWindows()
+    public static void BuildWindows() => BuildAt("Builds/Windows");
+    public static void BuildHallReview() => BuildAt("Builds/Windows_Hall");
+    static void BuildAt(string output)
     {
         if(!File.Exists(ScenePath)) Prepare();
-        const string output="Builds/Windows";
         RoomReport.Export();
         Directory.CreateDirectory(output);
         var result=BuildPipeline.BuildPlayer(new BuildPlayerOptions {

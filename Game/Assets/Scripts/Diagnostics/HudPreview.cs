@@ -49,7 +49,7 @@ namespace LastLecture
             yield return Snapshot(prefix,"spawn");
             var cape=Array.Find(FindObjectsByType<WorldAction>(FindObjectsSortMode.None),a=>a.Kind=="cloak");
             if(!cape) { Debug.LogError("Cloak pickup missing"); Application.Quit(1); yield break; }
-            Teleport(new Vector3(-10.2f,.45f,92.45f));
+            Teleport(new Vector3(-10.2f,.45f,85.45f));
             var target=cape.GetComponent<Collider>().bounds.center;
             View.transform.LookAt(target);
             Physics.SyncTransforms();

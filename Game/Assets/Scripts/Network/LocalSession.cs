@@ -66,7 +66,13 @@ namespace LastLecture
                 catch { }
                 inbox.Enqueue(() => {
                     if(generation!=epoch) return;
-                    if(host) { peers.Remove(p); Departed(p.Id); RemoveAvatar(p.Id); p.Close(); Broadcast("D|"+p.Id,null); Status="хост · "+(peers.Count+1)+"/6"; }
+                    if(host)
+                    {
+                        waiting.Remove(p); p.Close();
+                        if(!peers.Remove(p)) return;
+                        if(CampusGame.Instance.Player) { Departed(p.Id); RemoveAvatar(p.Id); Broadcast("D|"+p.Id,null); }
+                        if(room>=0) Roster(); else Status="хост · "+(peers.Count+1)+"/6";
+                    }
                     else { Stop(); Status="соединение закрыто"; }
                 });
             });
@@ -88,12 +94,11 @@ namespace LastLecture
                         {
                             TcpClient socket=server.AcceptTcpClient();
                             inbox.Enqueue(() => {
-                                if(generation!=epoch || !host || peers.Count>=5) { socket.Close(); return; }
-                                Peer p=Wrap(socket,nextId++); peers.Add(p);
-                                p.Send("I|"+p.Id);
-                                foreach(string entry in CampusGame.Instance.History) p.Send("E|"+entry);
-                                SendInteractions(p);
-                                Read(p,generation); Status="хост · "+(peers.Count+1)+"/6";
+                                if(generation!=epoch || !host || waiting.Count>=12 || room<0 && peers.Count>=5) { socket.Close(); return; }
+                                Peer p=Wrap(socket,nextId++);
+                                if(room>=0) waiting.Add(p,Time.unscaledTime+6);
+                                else { peers.Add(p); Enter(p); Status="хост · "+(peers.Count+1)+"/6"; }
+                                Read(p,generation);
                             });
                         }
                     }
@@ -116,13 +121,14 @@ namespace LastLecture
                     inbox.Enqueue(() => {
                         if(generation!=epoch) { socket.Close(); return; }
                         connecting=false; upstream=Wrap(socket,-1); Status="клиент";
+                        if(room>=0) upstream.Send("JOIN|"+room);
                         Read(upstream,generation);
                     });
                 }
                 catch(Exception e)
                 {
                     socket.Close(); string message=e.Message;
-                    inbox.Enqueue(() => { if(generation==epoch) { connecting=false; Status="Ошибка: "+message; } });
+                    inbox.Enqueue(() => { if(generation==epoch) { connecting=false; Status=room>=0?"Хост недоступен. Проверьте сеть и код":"Ошибка: "+message; ClearRoom(); } });
                 }
             });
             thread.IsBackground=true; thread.Start();
@@ -132,10 +138,22 @@ namespace LastLecture
             if(host) Broadcast("E|"+entry,null);
             else if(upstream!=null) upstream.Send("E|"+entry);
         }
-        public void PublishVoice(string data)
+        internal int RadioPartner(int sender)
         {
-            if(host) Broadcast("V|0|"+data,null);
-            else upstream?.Send("V|"+data);
+            if(sender<0 || !gear.TryGetValue(CampusGame.First,out var a) || !gear.TryGetValue(CampusGame.Second,out var b)) return -1;
+            int receiver=a.holder==sender?b.holder:b.holder==sender?a.holder:-1;
+            return receiver>=0 && receiver!=sender?receiver:-1;
+        }
+        void RelayVoice(int sender,string data,bool radio)
+        {
+            int listener=radio?RadioPartner(sender):-1;
+            foreach(var peer in peers)
+                if(peer.Id!=sender) peer.Send((peer.Id==listener?"v|":"V|")+sender+"|"+data);
+        }
+        public void PublishVoice(string data,bool radio=false)
+        {
+            if(host) RelayVoice(Self,data,radio);
+            else upstream?.Send((radio?"v|":"V|")+data);
         }
         public Transform Avatar(int id) => avatars.TryGetValue(id,out var avatar) && avatar ? avatar.transform : null;
         void Broadcast(string line,Peer except)
@@ -144,20 +162,21 @@ namespace LastLecture
         }
         void Receive(Peer p,string line)
         {
-            if(ReceiveInteraction(p,line)) return;
-            if(line.StartsWith("V|",StringComparison.Ordinal))
+            if(RoomMessage(p,line) || ReceiveInteraction(p,line)) return;
+            if(line.StartsWith("V|",StringComparison.Ordinal) || line.StartsWith("v|",StringComparison.Ordinal))
             {
+                bool radio=line[0]=='v';
                 if(host)
                 {
                     string data=line.Substring(2);
-                    CampusGame.Instance.GetComponent<VoiceChat>().Receive(p.Id,data);
-                    Broadcast("V|"+p.Id+"|"+data,p);
+                    CampusGame.Instance.GetComponent<VoiceChat>().Receive(p.Id,data,radio && RadioPartner(p.Id)==Self);
+                    RelayVoice(p.Id,data,radio);
                 }
                 else
                 {
                     int split=line.IndexOf('|',2);
                     if(split>2 && int.TryParse(line.Substring(2,split-2),out int id))
-                        CampusGame.Instance.GetComponent<VoiceChat>().Receive(id,line.Substring(split+1));
+                        CampusGame.Instance.GetComponent<VoiceChat>().Receive(id,line.Substring(split+1),radio);
                 }
             }
             else if(line.StartsWith("E|",StringComparison.Ordinal))
@@ -210,6 +229,7 @@ namespace LastLecture
         void Update()
         {
             while(inbox.TryDequeue(out Action action)) action();
+            PollRoom();
             var game=CampusGame.Instance;
             if(game && game.Player) TickInteractions(game);
             if(!Active || myId<0 || !game || !game.Player || Time.unscaledTime<nextUpdate) return;
@@ -221,9 +241,11 @@ namespace LastLecture
             else upstream?.Send("P|"+pos);
             if(host && peers.Count>0) Broadcast(CampusPatrol.Snapshot(),null);
         }
-        public void Stop()
+        public void Stop()=>Shutdown(true);
+        void Shutdown(bool keepWorld)
         {
-            if(CampusGame.Instance && CampusGame.Instance.Player) ResetInteractions();
+            if(keepWorld && CampusGame.Instance && CampusGame.Instance.Player) ResetInteractions();
+            ClearRoom();
             epoch++; host=false; connecting=false; myId=-1;
             try { listener?.Stop(); } catch { } listener=null;
             upstream?.Close(); upstream=null;
@@ -231,6 +253,6 @@ namespace LastLecture
             foreach(int id in new List<int>(avatars.Keys)) RemoveAvatar(id);
             Status="одиночная игра";
         }
-        void OnDestroy() { Stop(); }
+        void OnDestroy() { Shutdown(false); }
     }
 }

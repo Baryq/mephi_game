@@ -41,7 +41,7 @@ namespace LastLecture
                     session.Dial(Second);
                 }
                 else yield return Wait(()=>session.Ringing,"ringing on host");
-                yield return Wait(()=>!session.Placed(First),"removed");
+                yield return Wait(()=>session.CallDelay>170 && session.Placed(First),"shared cooldown");
                 if(server)
                 {
                     session.ClaimGear(Pad);
@@ -54,7 +54,7 @@ namespace LastLecture
                     session.ClaimGear(Pad);
                     yield return Wait(()=>Equipped==Pad && session.Linked,"tablet transferred");
                 }
-                Teleport(new Vector3(-10.2f,.45f,92.45f));
+                Teleport(new Vector3(-10.2f,.45f,85.45f));
                 yield return new WaitForSeconds(.6f);
                 if(!server)
                 {
@@ -87,7 +87,9 @@ namespace LastLecture
                 session.ClaimGear(First);
                 Verify(session.Ringing && Slots[0]==null,"locked while ringing");
                 session.AdvanceCall(6);
-                Verify(!session.Placed(First),"consumed");
+                Verify(session.Placed(First) && session.CallDelay>170,"retained");
+                session.ClaimGear(First); session.DropGear(First); session.Dial(Second);
+                Verify(!session.Ringing && session.CallDelay>170,"pickup cannot bypass cooldown");
                 session.AdvanceCall(160);
                 Verify(!session.Ringing,"no early spam");
                 for(int i=0;i<140 && !session.Ringing;i++) session.AdvanceCall(1);
@@ -95,7 +97,19 @@ namespace LastLecture
                 session.AdvanceCall(6);
                 session.AdvanceCall(160);
                 Verify(!session.Ringing,"spam cooldown");
-                BeginTablet(); StepSignal(1,0); StepSignal(1,0);
+                session.Dial(Second);
+                Verify(session.Ringing && session.CallDelay>179,"repeat call");
+                session.AdvanceCall(6);
+                Selected=Array.IndexOf(Slots,Pad);
+                SyncHeld();
+                yield return new WaitForSeconds(.35f);
+                BeginTablet();
+                yield return new WaitForSeconds(.3f);
+                Verify(padMotion>0 && padMotion<1,"raising tablet");
+                yield return Snapshot(mode,"raise");
+                yield return new WaitForSeconds(.42f);
+                Verify(padMotion==1,"full screen");
+                StepSignal(1,0); StepSignal(1,0);
                 StepSignal(0,1); Verify(row==2,"gate");
                 yield return Snapshot(mode,"circuit");
                 foreach(char d in "UUDDDDUURRUURLDDRDR")
@@ -114,10 +128,18 @@ namespace LastLecture
                 }
                 CloseTablet(); session.DropGear(Pad); session.ClaimGear(Pad);
                 BeginTablet(); Verify(monitor && Equipped==Pad,"access retained"); CloseTablet();
-                Teleport(new Vector3(-10.2f,.45f,92.45f));
+                Teleport(new Vector3(-10.2f,.45f,85.45f));
                 session.ClaimGear("main-right"); Verify(WearingCloak,"protected");
                 Discard(Slots.Length); Verify(!WearingCloak && !HasCloak,"unprotected");
+                var cape=Array.Find(FindObjectsByType<WorldAction>(FindObjectsSortMode.None),a=>a.Kind=="cloak");
+                Verify(cape && cape.GetComponent<BoxCollider>().size.y<.2f,"cloak flat");
+                yield return new WaitForSeconds(.44f);
+                View.transform.LookAt(cape.transform.position);
+                yield return Snapshot(mode,"ground");
                 session.ClaimGear("main-right"); Verify(WearingCloak,"recovered");
+                Lock(false); options=true;
+                yield return Snapshot(mode,"settings");
+                options=false; Lock(true);
                 var battery=Array.Find(FindObjectsByType<WorldAction>(FindObjectsInactive.Include,FindObjectsSortMode.None),a=>a.Kind=="battery");
                 Teleport(battery.transform.position);
                 session.ClaimGear(battery.Id);

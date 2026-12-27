@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace LastLecture
 {
@@ -19,12 +18,39 @@ namespace LastLecture
             return positions;
         }
 
-        public static void Initialize()
+        // The tubular frames are 28 mm across. Keep round normals but use
+        // eight sides instead of a full Unity cylinder for each short segment.
+        static Mesh ChairTube()
+        {
+            const int sides=8;
+            var vertices=new Vector3[sides*4];
+            var normals=new Vector3[vertices.Length];
+            var indices=new List<int>();
+            for(int i=0;i<sides;i++)
+            {
+                float a=i*2*Mathf.PI/sides;
+                var radial=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
+                int lo=i*4, next=(i+1)%sides*4;
+                vertices[lo]=vertices[lo+2]=radial*.5f-Vector3.up;
+                vertices[lo+1]=vertices[lo+3]=radial*.5f+Vector3.up;
+                normals[lo]=normals[lo+1]=radial;
+                normals[lo+2]=Vector3.down;
+                normals[lo+3]=Vector3.up;
+                indices.AddRange(new[]{lo,lo+1,next,next,lo+1,next+1});
+                if(i>0 && i<sides-1) indices.AddRange(new[]{2,lo+2,next+2,3,next+3,lo+3});
+            }
+            var mesh=new Mesh {vertices=vertices,normals=normals};
+            mesh.SetTriangles(indices,0);
+            return mesh;
+        }
+
+        static void Initialize()
         {
             var cube=GameObject.CreatePrimitive(PrimitiveType.Cube);
             var cylinder=GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             Mesh box=cube.GetComponent<MeshFilter>().sharedMesh;
             Mesh round=cylinder.GetComponent<MeshFilter>().sharedMesh;
+            Mesh tube=ChairTube();
             var parts=new [] {new List<CombineInstance>(),new List<CombineInstance>(),new List<CombineInstance>()};
             void Part(int material,Mesh mesh,Vector3 p,Vector3 s,Quaternion q)
             {
@@ -33,7 +59,7 @@ namespace LastLecture
             void Bar(Vector3 a,Vector3 b,float diameter)
             {
                 Vector3 v=b-a;
-                Part(1,round,(a+b)*.5f,new Vector3(diameter,v.magnitude*.5f,diameter),
+                Part(1,tube,(a+b)*.5f,new Vector3(diameter,v.magnitude*.5f,diameter),
                     Quaternion.FromToRotation(Vector3.up,v.normalized));
             }
             foreach(var p in Desks)
@@ -68,14 +94,16 @@ namespace LastLecture
             meshes=new Mesh[3];
             for(int i=0;i<3;i++)
             {
-                meshes[i]=new Mesh { indexFormat=IndexFormat.UInt32, name="Classroom furniture" };
+                meshes[i]=new Mesh { name="Classroom furniture" };
                 meshes[i].CombineMeshes(parts[i].ToArray(),true,true);
+                meshes[i].UploadMeshData(true);
             }
-            Object.Destroy(cube); Object.Destroy(cylinder);
+            Object.Destroy(cube); Object.Destroy(cylinder); Object.Destroy(tube);
         }
 
         public static void Place(Vector3 position,Quaternion rotation,Transform parent,Material wood,Material metal,Material seat)
         {
+            if(meshes==null || !meshes[0]) Initialize();
             var group=new GameObject("15 two-seat desks");
             group.transform.SetParent(parent);
             group.transform.position=position; group.transform.rotation=rotation;

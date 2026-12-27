@@ -11,17 +11,17 @@ namespace LastLecture
         static Material windowMat, blindMat, boardMat, chairMat, interiorWall, carpet, ceilingMat, floorFinish, greenWall, wornWall, screenMat, porcelain;
         static Mesh bowlMesh;
         static readonly List<(Light light,Renderer panel,float shift)> faulty=new List<(Light,Renderer,float)>();
-        static readonly List<Renderer> bPanels = new List<Renderer>();
+        static Material poweredPanel;
         static Light skyLight;
         static bool blackout;
         static bool powered;
         static float nextLightUpdate;
         static int doorIndex;
-        static readonly List<(Light light,Vector3 position,bool needsPower,bool active)> localLights=new();
-        static void RegisterLight(Light light,bool needsPower=false)
+        static readonly List<(Light light,Vector3 position,bool needsPower,float roomIntensity,float weight)> localLights=new();
+        static void RegisterLight(Light light,bool needsPower=false,bool classroom=false)
         {
             light.enabled=false;
-            localLights.Add((light,light.transform.position,needsPower,false));
+            localLights.Add((light,light.transform.position,needsPower,classroom?light.intensity:0,0));
         }
         static Matrix4x4 CampusFrame => Matrix4x4.Scale(new Vector3(CampusLayout.HorizontalScale,1,CampusLayout.HorizontalScale));
         public static Vector3 MapPoint(Vector3 p) => CampusFrame.MultiplyPoint3x4(p);
@@ -51,13 +51,14 @@ namespace LastLecture
             var rng=new System.Random(42);
             float[,] shades=new float[8,8];
             for(int y=0;y<8;y++) for(int x=0;x<8;x++) shades[x,y]=.53f+(float)rng.NextDouble()*.17f;
+            var pixels=new Color32[256*256];
             for(int y=0;y<256;y++) for(int x=0;x<256;x++)
             {
                 bool seam=x%32<2 || y%32<2;
                 float v=seam ? .28f : shades[x/32,y/32]+((float)rng.NextDouble()-.5f)*.075f;
-                t.SetPixel(x,y,new Color(v*1.04f,v,v*.91f));
+                pixels[y*256+x]=new Color(v*1.04f,v,v*.91f);
             }
-            t.Apply(); t.wrapMode=TextureWrapMode.Repeat; t.filterMode=FilterMode.Bilinear;
+            t.SetPixels32(pixels); t.Apply(true,true); t.wrapMode=TextureWrapMode.Repeat; t.filterMode=FilterMode.Bilinear;
             m.mainTexture=t; m.mainTextureScale=new Vector2(8,2); return m;
         }
         static GameObject Box(string name, Vector3 pos, Vector3 size, Material mat, bool solid=true)
@@ -86,34 +87,36 @@ namespace LastLecture
             WorldSign.Create(text,frame.MultiplyPoint3x4(pos),frame.rotation*rotation,size,
                 color??new Color(.9f,.85f,.68f),root);
         }
-        static void Lamp(Vector3 p, bool buildingB)
+        static void Lamp(Vector3 p, bool buildingB,bool classroom=false)
         {
             var old=frame;
             frame=PhysicalFrame(p,Quaternion.identity);
             Vector3 position=frame.MultiplyPoint3x4(Vector3.zero);
             buildingB |= InBuildingB(position);
             p=Vector3.zero;
-            Box("Fluorescent housing",p,new Vector3(1.28f,.09f,.61f),metal,false);
-            var panel=Box("Fluorescent panel",p-Vector3.up*.055f,new Vector3(1.19f,.025f,.53f),buildingB?metal:glow,false);
-            if(buildingB) bPanels.Add(panel.GetComponent<Renderer>());
+            Detail(p,new Vector3(1.28f,.09f,.61f),metal);
             var go=new GameObject("Ceiling light"); go.transform.SetParent(root); go.transform.position=frame.MultiplyPoint3x4(p-Vector3.up*.37f);
             var l=go.AddComponent<Light>(); l.type=LightType.Point; l.range=5.35f; l.intensity=1.48f;
             l.color=new Color(.96f,.93f,.86f); l.shadows=LightShadows.None;
-            bool flickers=!buildingB && localLights.Count%5==1 && (position.x<-88 || (position.z>57 && position.z<87));
+            bool flickers=!buildingB && localLights.Count%5==1 && (position.x>88 || (position.z>57 && position.z<87));
+            var face=p-Vector3.up*.055f;
+            var size=new Vector3(1.19f,.025f,.53f);
             if(flickers)
+            {
+                var panel=Box("Fluorescent panel",face,size,glow,false);
                 faulty.Add((l,panel.GetComponent<Renderer>(),localLights.Count*.71f));
-            // Only switchable panels need their own renderer.
-            if(!buildingB && !flickers) panel.name="Fixed panel";
-            RegisterLight(l,buildingB);
+            }
+            else Detail(face,size,buildingB?poweredPanel:glow);
+            RegisterLight(l,buildingB,classroom && !flickers);
             frame=old;
         }
-        static void AddWindowLight(Vector3 p)
+        static void AddWindowLight(Vector3 p,bool classroom=false)
         {
             var go=new GameObject("Light from window");
             go.transform.SetParent(root); go.transform.position=frame.MultiplyPoint3x4(p);
             var l=go.AddComponent<Light>(); l.type=LightType.Point; l.range=7;
             l.intensity=InBuildingB(go.transform.position)?.09f:.7f; l.color=new Color(.40f,.54f,.75f); l.shadows=LightShadows.None;
-            RegisterLight(l);
+            RegisterLight(l,classroom:classroom);
         }
         public static void UpdateLights(Vector3 player)
         {
@@ -123,9 +126,18 @@ namespace LastLecture
             {
                 var entry=localLights[i];
                 Vector3 delta=entry.position-player;
-                bool active=(!entry.needsPower || powered) && Mathf.Abs(delta.y)<5.4f && delta.sqrMagnitude<28*28;
-                if(active==entry.active) continue;
-                entry.light.enabled=entry.active=active;
+                float distance2=delta.sqrMagnitude;
+                float weight=0;
+                if((!entry.needsPower || powered) && Mathf.Abs(delta.y)<5.4f && distance2<28*28)
+                {
+                    // Closed classrooms have solid walls. Fade only their fixed
+                    // lights, keeping hall, corridor and flicker lighting intact.
+                    weight=entry.roomIntensity>0?Mathf.InverseLerp(21*21,15*15,distance2):1;
+                }
+                if(weight==entry.weight) continue;
+                if(entry.roomIntensity>0 && weight>0) entry.light.intensity=weight*entry.roomIntensity;
+                if((weight>0)!=(entry.weight>0)) entry.light.enabled=weight>0;
+                entry.weight=weight;
                 localLights[i]=entry;
             }
             foreach(var bulb in faulty)
@@ -165,7 +177,9 @@ namespace LastLecture
             var campus=new GameObject("МИФИ • Г / А / Б / 50").transform;
             var grounds=Group(campus,"Площадь и двор");
             root=grounds;
-            faulty.Clear(); bPanels.Clear(); localLights.Clear(); Shards.Clear();
+            faulty.Clear(); localLights.Clear(); Shards.Clear();
+            details.Clear();
+            if(!unitOrb) unitOrb=MakeOrb();
             powered=false; nextLightUpdate=0;
             trim=Mat(new Color(.17f,.20f,.19f));
             paving=Surface("concrete_floor_01",new Vector2(6,3)); floor=Tile(); glass=Mat(new Color(.12f,.23f,.27f));
@@ -197,11 +211,11 @@ namespace LastLecture
             porcelain.SetFloat("_Glossiness",.55f);
             MakeBowlMesh();
             chairMat=Mat(new Color(.095f,.10f,.10f));
-            ClassroomFurniture.Initialize();
             grass=Mat(new Color(.16f,.21f,.15f)); paper=Mat(new Color(.89f,.82f,.59f));
             red=Mat(new Color(.47f,.13f,.10f)); glow=Mat(new Color(.79f,.84f,.87f),true);
+            poweredPanel=new Material(metal);
             // Outdoor paving stays below the interior floor slabs.
-            Box("Ground",new Vector3(0,-.5f,0),new Vector3(120,.5f,100),grass);
+            Box("Ground",new Vector3(0,-4f,0),new Vector3(120,.5f,100),grass);
             MainSquare();
             frame=Matrix4x4.identity;
             SurveyMaterials();
@@ -216,7 +230,7 @@ namespace LastLecture
                 BuildMainFloor(f);
                 foreach(int side in new [] {-1,1})
                 {
-                    root=floors[side<0?1:2];
+                    root=floors[CampusLayout.Wing(side)];
                     BuildWingFloor(side,f);
                     if(CampusLayout.MainLink(f)) TeachingLink(side,f);
                     if(CampusLayout.DiningLink(f)) GlassLink(side);
@@ -232,7 +246,8 @@ namespace LastLecture
             root=Group(buildings[0],"Вход и вестибюль");
             MainEntrance();
             ProtectiveEquipment(); Devices();
-            MainLandmarks();
+            SurveyLobby();
+            SurveyGrounds();
             frame=CampusFrame;
             root=grounds;
 
@@ -250,11 +265,9 @@ namespace LastLecture
             RenderSettings.fog=true; RenderSettings.fogColor=new Color(.095f,.12f,.14f);
             RenderSettings.fogMode=FogMode.ExponentialSquared; RenderSettings.fogDensity=.007f;
             RenderSettings.skybox=new Material(Resources.Load<Shader>("Shaders/CampusSky"));
-            var patrols=new [] {new Vector3(32,0,69),new Vector3(-99,0,42),new Vector3(99,0,42)};
+            var patrols=new [] {new Vector3(-32,0,69),new Vector3(99,0,42),new Vector3(-99,0,RollDoor.z-4)};
             for(int i=0;i<patrols.Length;i++) CampusPatrol.Create(patrols[i],false,i);
             CampusPatrol.Create(MapPoint(new Vector3(0,0,35)),true,4);
-            CampusPatrol.Create(V(91,0,-2.4f),true,5);
-            CampusPatrol.Create(V(99,0,RollDoor.z-4),true,6);
             root=Group(campus,"Объединённая геометрия");
             CombineStaticGeometry(campus);
             FlushDetails();
@@ -265,36 +278,15 @@ namespace LastLecture
 
         static void CombineStaticGeometry(Transform campus)
         {
-            var groups=new Dictionary<(Material material,int layer,int x,int z),List<MeshFilter>>();
             foreach(var filter in campus.GetComponentsInChildren<MeshFilter>())
             {
                 var renderer=filter.GetComponent<MeshRenderer>();
                 if(!renderer || !renderer.enabled || filter.gameObject==archiveGate || filter.GetComponentInParent<DoorLeaf>() ||
                     filter.GetComponentInParent<WorldAction>() || filter.name=="Fluorescent panel" ||
                     (filter.transform.parent && filter.transform.parent.name=="15 two-seat desks")) continue;
-                Vector3 p=filter.transform.position;
-                var key=(renderer.sharedMaterial,filter.gameObject.layer,Mathf.FloorToInt(p.x/20),Mathf.FloorToInt(p.z/20));
-                if(!groups.TryGetValue(key,out var list)) groups[key]=list=new List<MeshFilter>();
-                list.Add(filter);
-            }
-            foreach(var pair in groups)
-            {
-                if(pair.Value.Count<2) continue;
-                var instances=new CombineInstance[pair.Value.Count];
-                for(int i=0;i<instances.Length;i++)
-                {
-                    var filter=pair.Value[i];
-                    instances[i].mesh=filter.sharedMesh;
-                    instances[i].transform=filter.transform.localToWorldMatrix;
-                    filter.GetComponent<MeshRenderer>().enabled=false;
-                }
-                var mesh=new Mesh { indexFormat=UnityEngine.Rendering.IndexFormat.UInt32 };
-                mesh.CombineMeshes(instances,true,true);
-                mesh.UploadMeshData(true);
-                var go=new GameObject("Static geometry"); go.transform.SetParent(root,false);
-                go.layer=pair.Key.layer;
-                go.AddComponent<MeshFilter>().sharedMesh=mesh;
-                go.AddComponent<MeshRenderer>().sharedMaterial=pair.Key.material;
+                if(!filter.sharedMesh || !filter.sharedMesh.isReadable || filter.sharedMesh.subMeshCount!=1) continue;
+                QueueGeometry(filter.sharedMesh,filter.transform.localToWorldMatrix,renderer.sharedMaterial,filter.gameObject.layer);
+                renderer.enabled=false;
             }
         }
 
@@ -382,7 +374,7 @@ namespace LastLecture
             float edge=x0;
             foreach(float door in doors)
             {
-                float a=Mathf.Max(x0,door-1.5f), b=Mathf.Min(x1,door+1.5f);
+                float a=Mathf.Max(x0,door-.65f), b=Mathf.Min(x1,door+.65f);
                 if(a>edge) Box("Dining wall",new Vector3((edge+a)/2,y+1.7f,z),new Vector3(a-edge,3.4f,.2f),interiorWall);
                 if(b>a) Box("Door lintel",new Vector3((a+b)/2,y+2.85f,z),new Vector3(b-a,1.1f,.2f),interiorWall);
                 edge=Mathf.Max(edge,b);
@@ -456,6 +448,14 @@ namespace LastLecture
             if(plan.Kind=="office" || plan.Kind=="coffee" || plan.Kind=="dining")
                 ShopFront(plan,openings);
             else WallX(-w/2,w/2,-d/2,0,openings);
+            for(int i=0;i<doors;i++)
+            {
+                float x=openings[i];
+                Box("Притолока",V(x,2.51f,-d/2),V(1.3f,.56f,.12f),metal);
+                HingedDoor.Create(root,frame.MultiplyPoint3x4(V(x,0,-d/2)),frame.rotation,1.3f,2.22f,.1f,
+                    walnut,metal,"room-"+plan.Number+(i==doors/2?"":"-"+i),false,false,
+                    plan.Kind=="office" || plan.Kind=="coffee" || plan.Kind=="dining");
+            }
             Box("Facility sign frame",new Vector3(0,2.58f,-d/2-.15f),new Vector3(5,.58f,.10f),metal,false);
             Box("Facility sign plate",new Vector3(0,2.58f,-d/2-.22f),new Vector3(4.85f,.49f,.04f),trim,false);
             Sign(plan.Label,new Vector3(0,2.58f,-d/2-.25f),.28f,Quaternion.identity);
@@ -526,7 +526,7 @@ namespace LastLecture
         public static void SetPower(bool on=true)
         {
             powered=on; nextLightUpdate=0;
-            foreach(var r in bPanels) if(r) r.sharedMaterial=on?glow:metal;
+            if(poweredPanel) poweredPanel.CopyPropertiesFromMaterial(on?glow:metal);
             foreach(var indicator in signals) if(indicator) indicator.sharedMaterial=on?signalGreen:signalRed;
         }
         public static void SetBlackout(bool value)

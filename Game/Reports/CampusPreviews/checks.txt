@@ -1,4 +1,10 @@
+CAMPUS physical sills=2070
+CAMPUS А-100 / Б-100 checks=40/40
+CAMPUS singles=284 pairs=6
 CAMPUS book count=9
 CAMPUS page count=18
-CAMPUS rooms=330 checks=394/394 errors=0
-CAMPUS finished shots=22 errors=0
+CAMPUS rooms=257 checks=464/464 errors=0
+CAMPUS finished shots=93 errors=0
+Main campus previews saved.
+ACTIONS DONE stairs failures=0
+ACTIONS DONE solo failures=0

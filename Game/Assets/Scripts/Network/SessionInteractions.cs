@@ -21,6 +21,7 @@ namespace LastLecture
             Ladder.OnJoin();
             peer.Send(Ladder.Snapshot);
             peer.Send(owner.PowerSnapshot);
+            peer.Send(GateState);
             foreach(var g in gear.Values) peer.Send(State(g));
             peer.Send(Report);
             foreach(var door in activeDoors) peer.Send(door.Snapshot);
@@ -80,6 +81,7 @@ namespace LastLecture
         }
         bool ReceiveInteraction(Peer peer,string line)
         {
+            if(line.StartsWith("y|") || line.StartsWith("Y|")) { ReadGate(peer,line); return true; }
             if(line.StartsWith("g|") || line.StartsWith("K|")) { ReadGear(peer,line); return true; }
             if(line.StartsWith("j|") || line.StartsWith("J|")) { ReadCall(line,peer); return true; }
             if(host && line=="s") { RemoteStep(peer.Id,peer); return true; }
@@ -107,7 +109,7 @@ namespace LastLecture
                     var fields=line.Split('|');
                     var unit=fields.Length==4?CampusWorld.Generators.Find(g=>g.Id==fields[2]):null;
                     var actor=Participant(peer.Id);
-                    if(unit && actor && fields[1]==owner.PowerCycle.ToString() &&
+                    if(unit && actor && Unlocked && CampusWorld.InsideFence(actor.position) && fields[1]==owner.PowerCycle.ToString() &&
                         Vector3.Distance(unit.transform.position,actor.position)<5.5f && owner.BlockedFor(unit)<=0)
                         owner.ResolveAttempt(unit,fields[3]=="1");
                     else peer.Send(owner.PowerSnapshot);
@@ -134,9 +136,9 @@ namespace LastLecture
                 else if(line.StartsWith("W|"))
                 {
                     var fields=line.Split('|');
-                    if(fields.Length==5 && int.TryParse(fields[1],out int cycle) &&
-                        int.TryParse(fields[3],out int first) && int.TryParse(fields[4],out int second))
-                        owner.ApplyPowerSnapshot(cycle,fields[2]=="1",first,second);
+                    if(fields.Length==4 && int.TryParse(fields[1],out int cycle) &&
+                        int.TryParse(fields[3],out int first))
+                        owner.ApplyPowerSnapshot(cycle,fields[2]=="1",first);
                 }
                 else if(line.StartsWith("C|"))
                 {
@@ -155,6 +157,7 @@ namespace LastLecture
         }
         void Departed(int id)
         {
+            if(Cutting==id) CutRequest(id,"stop");
             LeaveGear(id); Ladder.OnLeave(id);
             foreach(var door in activeDoors) if(door.Holder==id) ChangeHold(door,id,false);
             foreach(string key in new List<string>(lockers.Keys))
@@ -167,6 +170,7 @@ namespace LastLecture
             {
                 game.AdvancePower(Time.deltaTime);
                 AdvanceDoors(Time.deltaTime);
+                TickGate(Time.deltaTime);
                 AdvanceCall(Time.deltaTime);
             }
         }
@@ -174,6 +178,7 @@ namespace LastLecture
         {
             if(!owner || !CampusWorld.LadderPickup) return;
             owner.CancelMovement();
+            Cutting=-1; CutSeconds=0;
             ResetGear();
             echo=Silence=noise=0; Interrupted=false;
             foreach(var door in activeDoors)

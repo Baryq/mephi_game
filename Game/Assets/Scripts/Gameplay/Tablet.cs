@@ -5,14 +5,30 @@ namespace LastLecture
     public sealed partial class CampusGame
     {
         bool tabletOpen,submitted;
-        float connected;
+        float connected,padMotion;
+        void LateUpdate()
+        {
+            // Reuse the last CCTV image between updates. The player camera
+            // still renders every frame, including while raising the tablet.
+            if(monitor)
+            {
+                double now=Time.unscaledTimeAsDouble;
+                bool refresh=now>=nextFeedFrame || !signal.IsCreated();
+                monitor.enabled=refresh;
+                if(refresh) nextFeedFrame=now+1.0/24;
+            }
+            if(!held || Equipped!=Pad) { padMotion=0; return; }
+            padMotion=Mathf.MoveTowards(padMotion,tabletOpen?1:0,Time.deltaTime/(tabletOpen?.66f:.38f));
+            held.MovePad(padMotion);
+        }
         int column,row,relay,channel;
         Camera monitor;
+        double nextFeedFrame;
         RenderTexture signal;
         Vector3 terminal;
         static readonly string[] circuit={"..1#.3.",".#.#.#.","S...b.#","##a##.E","..2.###"};
         static readonly string[] channels={"ГЛАВНЫЙ КОРПУС","КОРПУС А","ПЛОЩАДЬ"};
-        static readonly Vector3[] mounts={new Vector3(18,2.7f,69),new Vector3(-99,2.65f,30),new Vector3(0,3.8f,92)};
+        static readonly Vector3[] mounts={new Vector3(18,2.7f,69),new Vector3(99,2.65f,30),new Vector3(0,3.8f,85)};
         void CloseTablet()
         {
             tabletOpen=false;
@@ -26,6 +42,7 @@ namespace LastLecture
             {
                 monitor=new GameObject("Камера наблюдения").AddComponent<Camera>();
                 monitor.CopyFrom(View);
+                monitor.enabled=false;
                 monitor.cullingMask &= ~(1<<2);
                 monitor.fieldOfView=78;
                 signal=new RenderTexture(960,540,24);
@@ -34,6 +51,7 @@ namespace LastLecture
             }
             channel=i;
             monitor.transform.SetPositionAndRotation(mounts[i],Quaternion.Euler(12,i==0?90:0,0));
+            nextFeedFrame=0;
         }
         void BeginTablet()
         {
@@ -67,6 +85,8 @@ namespace LastLecture
             }
             if(Input.GetKeyDown(KeyCode.T) || (Player.position-terminal).sqrMagnitude>.04f)
             { CloseTablet(); return true; }
+            if(Input.GetKeyDown(KeyCode.Q)) { CloseTablet(); Discard(Selected); return true; }
+            if(padMotion<1) return true;
             if(monitor)
             {
                 for(int i=0;i<3;i++) if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i))) ShowFeed(i);
@@ -82,6 +102,21 @@ namespace LastLecture
         }
         void GearArt(string item,float x,float y,float w,float h,Color color)
         {
+            if(item==Cutters)
+            {
+                var previous=GUI.matrix;
+                foreach(int s in new[]{-1,1})
+                {
+                    GUI.matrix=previous;
+                    GUIUtility.RotateAroundPivot(15*s,ui.Area(x+w*.5f,y+h*.35f,0,0).center);
+                    ui.Fill(x+w*.46f,y+h*.09f,w*.08f,h*.77f,Ivory);
+                    ui.Fill(x+w*.448f,y+h*.57f,w*.104f,h*.33f,new Color(1,.32f,.06f));
+                }
+                GUI.matrix=previous;
+                ui.Fill(x+w*.38f,y+h*.29f,w*.24f,h*.12f,Muted);
+                ui.Fill(x+w*.47f,y+h*.32f,w*.06f,h*.06f,Ink);
+                return;
+            }
             if(!Mobile(item) && item!=Pad) { ui.Art(Illustration(item),x,y,w,h,color); return; }
             var tint=item==First?Gold:Safe;
             bool pad=item==Pad;
@@ -96,7 +131,7 @@ namespace LastLecture
         void DrawTablet()
         {
             float x=ui.Width/2-480,y=ui.Height/2-270;
-            ui.Fill(0,0,ui.Width,ui.Height,Fade(Ink,.84f));
+            ui.Fill(0,0,ui.Width,ui.Height,Fade(Ink,.92f*Mathf.InverseLerp(.75f,1,padMotion)));
             ui.Fill(x-18,y-68,996,672,Ink);
             ui.Frame(x-18,y-68,996,672,Fade(Safe,.42f));
             ui.Text(monitor?"КАМЕРА  0"+(channel+1)+"    /    "+channels[channel]:"КОНТУР  03    /    ВИДЕОНАБЛЮДЕНИЕ",x,y-56,710,38,22,Safe,ui.Bold);

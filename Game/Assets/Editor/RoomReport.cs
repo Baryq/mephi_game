@@ -42,7 +42,7 @@ public static class RoomReport
                 else
                 {
                     foreach(var room in CampusLayout.Rooms(b,f))
-                        Row(b,f,room.Number,room.ClearWidth,room.ClearDepth,3.2f,room.Kind,room.Center,room.Rotation);
+                        Row(b,f,room.Number,room.ClearWidth,room.ClearDepth,room.Height,room.Kind,room.Center,room.Rotation);
                 }
             }
         string directory=Path.GetFullPath(Path.Combine(Application.dataPath,"../Reports"));
