@@ -51,7 +51,7 @@ namespace LastLecture
 
         static void MainSquare()
         {
-            var old=frame; frame=Matrix4x4.identity;
+            var old=frame; frame=StreetFrame;
             MainMaterials();
             Box("Wet asphalt square",new Vector3(0,-.045f,116.5f),new Vector3(138,.12f,59),asphalt);
             var random=new System.Random(481);
@@ -59,7 +59,7 @@ namespace LastLecture
             {
                 float x=(float)(random.NextDouble()*120-60), z=94+(float)random.NextDouble()*49;
                 var rotation=Quaternion.Euler(0,(float)random.NextDouble()*180,0)*Quaternion.Euler(-90,0,0);
-                Picture("Rain puddle",new Vector3(x,.019f+i*.0001f,z),rotation,
+                Picture("Rain puddle",new Vector3(x,CampusLayout.Street+.019f+i*.0001f,z),rotation,
                     2+(float)random.NextDouble()*6,.8f+(float)random.NextDouble()*2.8f,wet);
             }
             int seed=0;
@@ -128,7 +128,7 @@ namespace LastLecture
                     }
                     var mesh=new Mesh(); mesh.SetVertices(verts); mesh.SetUVs(0,uv); mesh.SetTriangles(tris,0);
                     mesh.RecalculateNormals(); mesh.RecalculateBounds();
-                    QueueGeometry(mesh,Matrix4x4.identity,needles,0);
+                    QueueGeometry(mesh,frame,needles,0);
                     Object.Destroy(mesh); // Deferred until after the static batches are built.
                 }
             }
@@ -139,7 +139,7 @@ namespace LastLecture
                     float a=j*2.4f, r=h*(.10f+(float)rng.NextDouble()*.19f);
                     Vector3 q=p+new Vector3(Mathf.Cos(a)*r,h*(.58f+(float)rng.NextDouble()*.31f),Mathf.Sin(a)*r);
                     Beam("Branch",p+Vector3.up*h*.4f,q,.14f,bark);
-                    QueueGeometry(unitOrb,Matrix4x4.TRS(q,Quaternion.identity,V(h*.36f,h*.30f,h*.36f)),foliage,0);
+                    QueueGeometry(unitOrb,frame*Matrix4x4.TRS(q,Quaternion.identity,V(h*.36f,h*.30f,h*.36f)),foliage,0);
                 }
             }
         }
@@ -187,6 +187,7 @@ namespace LastLecture
                 Beam("Canopy brace",new Vector3(s*13,0,84.7f),new Vector3(s*12,3.82f,85.4f),.16f,metal,true);
             }
             for(int x=-10;x<=10;x+=4) Lamp(new Vector3(x,3.78f,83.5f),false);
+            Porch(V(0,0,87),0,24,0,false);
             MainVestibuleDoors();
             GrandStaircase();
             frame=old;

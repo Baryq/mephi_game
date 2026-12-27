@@ -46,8 +46,9 @@ namespace LastLecture
             {
                 Box("Дорога под переходом",V(s*80,-.08f,42),V(14,.14f,141),asphalt);
                 Box("Тротуар",V(s*65,-.093f,104),V(45,.14f,9),paving);
-                Box("Подход к корпусу",V(s*80,-.065f,69),V(16,.12f,4),stone);
-                Box("Подход к корпусу",V(s*72,-.064f,6),V(32,.12f,4),stone);
+                Box("Подход к корпусу",V(s*80,-.065f,63),V(16,.12f,4),stone);
+                Box("Подход к корпусу",V(s*68,-.064f,6),V(24,.12f,4),stone);
+                Box("Подход к торцу",V(s*84,-.064f,CampusLayout.EndDoorZ),V(8,.12f,4),stone);
                 Box("Тротуар",V(s*69,-.067f,86.75f),V(6,.12f,7.5f),paving);
                 Box("Аллея у Г",V(s*40,-.088f,84),V(52,.12f,6),asphalt);
                 for(int i=0;i<6;i++)
@@ -63,10 +64,10 @@ namespace LastLecture
                 }
                 foreach(float z in new[]{63.5f,68.7f})
                 {
-                    Lamp(V(s*80,3.17f,z),false);
-                    Lamp(V(s*86.5f,3.17f,z),false);
+                    Lamp(V(s*80,3.17f-Street,z),false);
+                    Lamp(V(s*86.5f,3.17f-Street,z),false);
                 }
-                Lamp(V(s*86.45f,3.17f,6),false);
+                Lamp(V(s*86.45f,3.17f-Street,6),false);
                 for(int i=0;i<8;i++)
                 {
                     LandscapeTree(V(s*(66+i%2*4),-.10f,25+i*4.22f),42+i*7+s,i%3!=0);

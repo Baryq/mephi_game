@@ -20,6 +20,7 @@ namespace LastLecture
             game.Player.GetComponent<CharacterController>().enabled=false;
             yield return null;
             Physics.SyncTransforms();
+            const float streetY=CampusLayout.Street;
             int errors=0,paths=0,clear=0;
             void Fail(string label) { Debug.LogError("CAMPUS FAIL "+label); errors++; }
 
@@ -51,15 +52,14 @@ namespace LastLecture
                     Path("Wing "+s+" level "+(f+1),P(99*s,y,2),P(99*s,y,CampusLayout.EndOfCorridor(f)-1));
                     if(f==1) Path("Gallery 50 "+s,P(99*s,y,6),P(0,y,6));
                 }
-                Path("Wing entrance "+s,P(80*s,0,69),P(99*s,0,69),true);
-                Path("Wing back door "+s,P(70*s,0,6),P(99*s,0,6),true);
-                Path("50 door "+s,P(69*s,0,6),P(0,0,6),true);
+                foreach(float z in new[]{CampusLayout.EndDoorZ,63f})
+                    Path("Wing door "+s+" "+z,P(82*s,streetY,z),P(89*s,streetY,z),true);
+                Path("50 door "+s,P(57*s,0,6),P(0,0,6),true);
                 Path("100 spur "+s,P(40*s,0,68),P(40*s,0,45.55f));
             }
             foreach(int s in new[]{-1,1})
             {
-                Path("G exit "+s,P(s*69,-.48f,78.99f),P(s*69,-.48f,81.4f),true);
-                Path("G side turn "+s,P(s*69+2,-.48f,79.18f),P(s*69,-.48f,79.18f));
+                Path("G exit "+s,P(s*69,streetY,78.99f),P(s*69,streetY,81.4f),true);
                 for(int f=0;f<4;f++)
                     Path("G stair access "+s,P(s*69,3.4f*f,69),P(s*69,3.4f*f,71.9f));
             }
@@ -72,12 +72,12 @@ namespace LastLecture
                     if(room.Center.z>69 && Mathf.Abs(room.Entrance.z-70.5f)>.01f)
                         Fail("frontage "+room.Number);
             }
-            Path("50 centre",P(0,0,18),P(0,0,6),true);
+            Path("50 centre",P(0,0,16),P(0,0,6),true);
             foreach(int s in new[]{-1,1})
             {
                 Path("ground G "+s,P(s*15.3f,0,69),P(s*71,0,69));
-                Path("underpass "+s,P(s*80,0,91),P(s*80,0,5));
-                Path("vestibule "+s,P(s*5.4f,0,91),P(s*5.4f,0,75.71f),true);
+                Path("underpass "+s,P(s*80,streetY,91),P(s*80,streetY,5));
+                Path("vestibule "+s,P(s*5.4f,0,86),P(s*5.4f,0,75.71f),true);
                 for(int f=1;f<=3;f++)
                     Path("upper landing "+s,P(s*9.1f,3.4f*f,57.3f),P(s*9.1f,3.4f*f,69));
             }
@@ -109,14 +109,16 @@ namespace LastLecture
                 for(int f=0;f<3;f++)
                 {
                     float y=3.4f*f;
+                    var end=CampusLayout.WingEndRoute(s,f);
+                    Climb("wing end up "+s,P(s*99,y,3),P(end[0].x,y,3),end[0],end[1],end[2],end[3],P(s*99,y+3.4f,3));
+                    Climb("wing end down "+s,end[3],end[2],end[1],end[0],P(end[0].x,y,3),P(s*99,y,3));
                     var landing=P(0,CampusLayout.Landing(f),57.3f);
                     var upper=P(s*9.1f,y+3.4f,57.3f);
                     Climb("central "+s,P(0,y,69),landing,upper,P(s*9.1f,y+3.4f,69));
                     Climb("central down "+s,P(s*9.1f,y+3.4f,69),upper,landing,P(0,y,69));
                     Climb("side G "+s,P(s*69-1.88f,y,71.8f),P(s*69-1.88f,y+1.7f,77.2f),
                         P(s*69+.19f,y+1.7f,77.2f),P(s*69+.19f,y+3.4f,71.8f));
-                    if(s>0 || f>0)
-                        Climb("wing "+s,P(s*96.4f,y,63-s*1.88f),P(s*90.8f,y+1.7f,63-s*1.88f),
+                    Climb("wing "+s,P(s*96.4f,y,63-s*1.88f),P(s*90.8f,y+1.7f,63-s*1.88f),
                             P(s*90.8f,y+1.7f,63+s*.19f),P(s*96.4f,y+3.4f,63+s*.19f));
                 }
                 Climb("dining "+s,P(s*52-1.42f,0,7),P(s*52-1.42f,1.7f,14),P(s*52+1.42f,1.7f,14),P(s*52+1.42f,3.4f,7));
@@ -128,7 +130,7 @@ namespace LastLecture
                 Climb("G lobby "+s,P(s*5.4f,0,76.8f),P(s*5.4f,0,69),P(s*16,0,69));
                 Climb("G lower "+s,P(s*6.6f,0,69),P(s*6.6f,-.64f,57.3f),P(0,-1.92f,57.3f),
                     P(0,-2.7f,60.9f),P(0,-1.92f,57.3f),P(-s*6.6f,-.64f,57.3f),P(-s*6.6f,0,69));
-                Path("Power "+s,P(60+s*1.8f,0,43),P(60+s*1.8f,0,45.4f));
+                Path("Power "+s,P(60+s*1.8f,streetY,43),P(60+s*1.8f,streetY,45.4f));
                 if(!Physics.Raycast(CampusWorld.GatePoint+P(s*1.8f,1,-1),Vector3.forward,1.3f))
                     Fail("open fence "+s);
                 Path("Balcony "+s,P(s*4.48f,5.1f,45.6f),P(s*4.48f,5.1f,24));
@@ -191,17 +193,34 @@ namespace LastLecture
                 float y=CampusLayout.Landing(f);
                 Climb("Library access "+f,P(0,f*3.4f,69),P(0,y,57.3f),P(0,y,55),P(0,y,51));
             }
+            Climb("50 centre porch",P(0,streetY,21),P(0,0,12),P(0,streetY,21));
             foreach(int s in new[]{-1,1})
             {
-                Climb("Main doors "+s,P(5.4f*s,0,83),P(5.4f*s,0,69));
+                foreach(float z in new[]{CampusLayout.EndDoorZ,63f})
+                {
+                    var yard=P(84*s,streetY,z);
+                    var foot=P(89*s,streetY,z);
+                    var hall=P(99*s,0,z==63?63+s*.19f:3);
+                    Climb("Wing entrance "+s+" "+z,yard,foot,hall,foot,yard);
+                }
+                var far=CampusLayout.WingEndRoute(s,0);
+                Climb("Wing far landing "+s,P(84*s,streetY,CampusLayout.EndDoorZ),P(89*s,streetY,CampusLayout.EndDoorZ),P(95.5f*s,0,3),P(95.5f*s,0,1),
+                    far[0],far[1],far[2],far[3],P(99*s,3.4f,3));
+                Climb("Wing near landing "+s,P(84*s,streetY,63),P(96.4f*s,0,63+s*.19f),
+                    P(s*96.4f,0,63-s*1.88f),P(s*90.8f,1.7f,63-s*1.88f),
+                    P(s*90.8f,1.7f,63+s*.19f),P(s*96.4f,3.4f,63+s*.19f));
+                Climb("50 porch "+s,P(s*64,streetY,6),P(s*53,0,6),P(s*64,streetY,6));
+                Climb("Main doors "+s,P(5.4f*s,streetY,92),P(5.4f*s,0,82),P(5.4f*s,0,69),
+                    P(5.4f*s,0,82),P(5.4f*s,streetY,92));
                 var turn=P(6.6f*s,-.64f,CampusLayout.YardDoorZ);
                 Climb("G courtyard doors "+s,P(6.6f*s,0,67),turn,P(s*13.4f,0,CampusLayout.YardDoorZ),turn,P(6.6f*s,0,67));
-                var lane=P(s*69+2.05f,0,71.83f);
-                var exit=P(s*69,-.48f,79.13f);
-                var foot=P(s*69+2.05f,-.48f,79.13f);
-                var street=P(s*69,0,84.2f);
-                Climb("G outside "+s,P(s*69,0,69),P(s*69,0,71.83f),lane,foot,exit,street);
-                Climb("G inside "+s,street,exit,foot,lane,P(s*69,0,71.83f),P(s*69,0,69));
+                var lane=P(s*69+.19f,0,71.83f);
+                var exit=P(s*69,streetY,79.13f);
+                var street=P(s*69,streetY,84.2f);
+                Climb("G outside "+s,P(s*69,0,69),lane,exit,street);
+                Climb("G inside "+s,street,exit,lane,P(s*69,0,69));
+                Climb("G side landing "+s,street,exit,lane,P(s*69-1.88f,0,71.83f),
+                    P(s*69-1.88f,1.7f,77.2f),P(s*69+.19f,1.7f,77.2f),P(s*69+.19f,3.4f,71.8f));
                 Climb("From hall to wing "+s,P(0,0,76),P(0,0,69),P(s*16,0,69));
             }
             int halls=0;
@@ -244,7 +263,7 @@ namespace LastLecture
                     var corner=p+P(x,low-.16f,7.45f);
                     var foot=p+P(x,low-.16f,-2.18f);
                     var front=p+P(x,0,-5.95f);
-                    var yard=p+P(x,0,-12.1f);
+                    var yard=p+P(x,streetY,-13.6f);
                     var bottom=p+P(s*6.62f,0,-5.95f);
                     var top=p+P(s*6.62f,3.12f,8.28f);
                     var inside=HingedDoor.Find("room-"+hall.Number+(s>0?"-left":""));

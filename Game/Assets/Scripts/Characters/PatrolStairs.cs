@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace LastLecture
 {
-    // Same physical landings as the campus walkability checks. No link across the rubble in Б.
+    // Same physical landings as the campus walkability checks.
     internal sealed class PatrolStairs
     {
         internal static readonly List<Vector3[]> Flights=Build();
@@ -11,18 +11,26 @@ namespace LastLecture
         {
             var flights=new List<Vector3[]>();
             Vector3 P(float x,float y,float z) => new Vector3(x,y,z);
+            const float street=CampusLayout.Street;
+            flights.Add(new[]{P(0,street,91.4f),P(0,0,85.8f)});
+            flights.Add(new[]{P(0,street,21),P(0,0,16)});
             foreach(int s in new[]{-1,1})
             {
+                // End inside the door so the regular route can handle the moving leaf.
+                flights.Add(new[]{P(s*88.9f,street,CampusLayout.EndDoorZ),P(s*94,0,3)});
+                flights.Add(new[]{P(s*89.4f,street,63),P(s*96.4f,0,63+s*.19f)});
+                flights.Add(new[]{P(s*69,street,79),P(s*69+.19f,0,71.83f)});
+                flights.Add(new[]{P(s*63,street,6),P(s*57,0,6)});
                 for(int f=0;f<3;f++)
                 {
                     float y=CampusLayout.StoreyHeight*f;
+                    flights.Add(CampusLayout.WingEndRoute(s,f));
                     flights.Add(new[]{P(0,y,CampusLayout.StairStart+1),P(0,CampusLayout.Landing(f),CampusLayout.StairTurn),
                         P(s*CampusLayout.StairExit,y+CampusLayout.StoreyHeight,CampusLayout.StairTurn)});
                     flights.Add(new[]{P(s*69-1.88f,y,71.8f),P(s*69-1.88f,y+1.7f,77.2f),
                         P(s*69+.19f,y+1.7f,77.2f),P(s*69+.19f,y+3.4f,71.8f)});
-                    if(s>0 || f>0)
-                        flights.Add(new[]{P(s*96.4f,y,63-s*1.88f),P(s*90.8f,y+1.7f,63-s*1.88f),
-                            P(s*90.8f,y+1.7f,63+s*.19f),P(s*96.4f,y+3.4f,63+s*.19f)});
+                    flights.Add(new[]{P(s*96.4f,y,63-s*1.88f),P(s*90.8f,y+1.7f,63-s*1.88f),
+                        P(s*90.8f,y+1.7f,63+s*.19f),P(s*96.4f,y+3.4f,63+s*.19f)});
                 }
                 flights.Add(new[]{P(s*52-1.42f,0,7),P(s*52-1.42f,1.7f,14),P(s*52+1.42f,1.7f,14),P(s*52+1.42f,3.4f,7)});
             }
@@ -65,7 +73,9 @@ namespace LastLecture
                 float approach=Vector3.Distance(feet,entry);
                 if(approach>24 && up) continue;
                 // Don't mistake a jump or the raised vestibule for a floor change.
-                if(Mathf.Abs(goal.y-entry.y)<2.8f && Distance(goal,path)>2.1f) continue;
+                bool streetFlight=path[0].y==CampusLayout.Street;
+                if(streetFlight && (up?goal.y<-.4f:goal.y>CampusLayout.Street+.4f)) continue;
+                if(!streetFlight && Mathf.Abs(goal.y-entry.y)<2.8f && Distance(goal,path)>2.1f) continue;
                 float score=approach+Vector3.Distance(goal,exit);
                 if(score>=best) continue;
                 best=score; flight=path; index=from; increment=up?1:-1;

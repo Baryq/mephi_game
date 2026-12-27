@@ -23,7 +23,8 @@ namespace LastLecture
             light.enabled=false;
             localLights.Add((light,light.transform.position,needsPower,classroom?light.intensity:0,0));
         }
-        static Matrix4x4 CampusFrame => Matrix4x4.Scale(new Vector3(CampusLayout.HorizontalScale,1,CampusLayout.HorizontalScale));
+        static Matrix4x4 StreetFrame => Matrix4x4.Translate(Vector3.up*CampusLayout.Street);
+        static Matrix4x4 CampusFrame => StreetFrame*Matrix4x4.Scale(new Vector3(CampusLayout.HorizontalScale,1,CampusLayout.HorizontalScale));
         public static Vector3 MapPoint(Vector3 p) => CampusFrame.MultiplyPoint3x4(p);
         static Matrix4x4 PhysicalFrame(Vector3 pos, Quaternion rotation) =>
             Matrix4x4.TRS(frame.MultiplyPoint3x4(pos),frame.rotation*rotation,Vector3.one);
@@ -219,7 +220,10 @@ namespace LastLecture
             MainSquare();
             frame=Matrix4x4.identity;
             SurveyMaterials();
+            frame=StreetFrame;
             CampusGrounds();
+            frame=Matrix4x4.identity;
+            Foundations();
             var buildings=new Transform[3];
             for(int b=0;b<3;b++) buildings[b]=Group(campus,"Корпус "+CampusLayout.Prefix(b));
             var floors=new Transform[3];

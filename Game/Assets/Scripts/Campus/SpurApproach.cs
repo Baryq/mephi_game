@@ -189,10 +189,7 @@ namespace LastLecture
                 Detail(V(x,2.89f,9.046f),V(.89f,.33f,.068f),navy);
                 Sign(room.Number,V(x,2.9f,9.09f),.16f,Yaw(180),Color.white);
                 Slab(x-.96f,x+.96f,9,10.48f,ExitY,stone);
-                Slab(x-.96f,x+.96f,10.48f,10.94f,ExitY/2,stone);
-                Slab(x-.96f,x+.96f,10.94f,11.4f,0,stone);
-                foreach(int edge in Both)
-                    Box("Борт крыльца",V(x+edge*.94f,-.15f,10.2f),V(.09f,.42f,2.4f),stone);
+                EntranceFlight(x,10.48f,1.92f,.32f,ExitY,8);
             }
         }
     }

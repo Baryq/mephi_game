@@ -81,7 +81,7 @@ namespace LastLecture
                     GlassWall(V(s*39.9f,y,67.5f),180,52.2f,true);
                     GalleryWindows(s,y);
                 }
-                StairBay(V(s*69,y,70.5f),0,f,4,false,f==0,true,9.5f);
+                StairBay(V(s*69,y,70.5f),0,f,4,false,true,9.5f);
                 Corridor(V(s*42.9f,y,69),0,58.2f,0,f);
                 MainPassage(s,f);
                 if(f==0) Spur(s);
@@ -107,7 +107,8 @@ namespace LastLecture
             Slab(x-1.5f,x+1.5f,0,94,y);
             Slab(x+side*6.25f-4.75f,x+side*6.25f+4.75f,0,94,y);
             float u=x-side*6.25f;
-            Slab(u-4.75f,u+4.75f,0,60,y);
+            Slab(u-4.75f,u+4.75f,4,60,y);
+            WingEndStairs(side,f);
             Slab(u-4.75f,u+4.75f,66,94,y);
             if(f==3) Slab(x-11,x+11,0,94,y+H,wall);
             Facade(x+side*11,y,47,side*90,94);
@@ -115,23 +116,18 @@ namespace LastLecture
             else if(b && f==1) ServiceFacade(x,y,0,22,LadderPosition.x,Access.Ladder);
             else Facade(x,y,0,180,22);
             Facade(x,y,94,0,22);
-            float[] openings=f==0 || f==1?new[]{-41f*side,22f*side}:new[]{22f*side};
+            float[] openings=f==0?new[]{(CampusLayout.EndDoorZ-47)*side,16f*side}:
+                f==1?new[]{-41f*side,22f*side}:new[]{22f*side};
             Facade(side*88,y,47,-side*90,94,openings);
-            StairBay(V(x-side*1.5f,y,63),-side*90,f,4,b,false,false,9.5f);
-            if(f==0)
-            {
-                OutdoorDoor(V(side*88,0,69),-side*90,b?"КОРПУС Б":"КОРПУС А");
-                OutdoorDoor(V(side*88,0,6),-side*90,b?"Б":"А");
-            }
+            StairBay(V(x-side*1.5f,y,63),-side*90,f,4,b,false,9.5f);
             Corridor(V(x,y,(CampusLayout.EndOfCorridor(f)+1)/2),90,CampusLayout.EndOfCorridor(f)-1,b?2:1,f);
             foreach(int z in new[]{6,69})
             {
                 Lamp(V(u,y+3.175f,z),b);
-                if(z==69) Bench(V(u,y,71.44f),180);
+                if(z==69 && f>0) Bench(V(u,y,71.44f),180);
                 if(z==6 && f>1) Plant(V(side*89,y,5.8f));
             }
             Box("Торец",V(u,y+1.7f,4),V(9.5f,H,.16f),interiorWall);
-            Bench(V(u,y,3.45f),180);
             if(CampusLayout.MainLink(f)) Header(V(x-side*1.6f,y,69),-side*90,"Г   /   "+(f+1));
             if(f==1) Header(V(x-side*1.6f,y,6),-side*90,"50");
         }

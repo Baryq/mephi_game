@@ -44,7 +44,9 @@ namespace LastLecture
         public const int FloorCount = 4;
         public const int SpurSteps=6;
         public const float SpurLevel=-SpurSteps*.16f, SpurDoorX=6.15f, SpurAisleX=8.04f;
-        public static readonly Vector3 PowerYard=new Vector3(60,0,50);
+        // Indoor plans retain their first-floor datum, including split landings.
+        public const float Street=-StoreyHeight/2;
+        public static readonly Vector3 PowerYard=new Vector3(60,Street,50);
         public static float Landing(int floor) => floor==0 ? 2.12f : (floor+.5f)*StoreyHeight;
         public static int Wing(int side) => side>0 ? 1 : 2;
         public const float HorizontalScale = 3f; // legacy square and pickup positions only
@@ -56,6 +58,14 @@ namespace LastLecture
         public const float MainTread=(StairStart-StairFront)/MainSteps;
         public const float LowerLevel=-.64f, LowerTurn=-1.92f, YardDoorZ=56.95f;
         public const float WingEdge = 88, MainEnd = 72, HallEdge = 13.8f;
+        public const float EndDoorZ=2.45f, EndFlightStart=92.8f, EndFlightTurn=89.7f;
+        public static Vector3[] WingEndRoute(int side,int level)
+        {
+            float y=level*StoreyHeight, mid=y+StoreyHeight/2;
+            float entry=side*(EndFlightStart+.6f), turn=side*(WingEdge+EndFlightTurn)/2;
+            return new[]{new Vector3(entry,y,1),new Vector3(turn,mid,1),
+                new Vector3(turn,mid,3),new Vector3(entry,y+StoreyHeight,3)};
+        }
         static readonly string[] Names = { "Г", "А", "Б", "50" };
         public static string Prefix(int building) => Names[building];
         public static bool MainLink(int level) => level >= 1 && level < FloorCount;

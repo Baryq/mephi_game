@@ -149,10 +149,10 @@ namespace LastLecture
                 Box("Ограждение щитовой",V(s*3.44f,1.18f,-1.85f),V(.13f,2.6f,4.1f),bronze);
             }
             BuildFence();
-            frame=old;
+            frame=StreetFrame;
             foreach(int s in Both)
             {
-                Detail(V(s*44,.4f,80.14f),V(46,.8f,.055f),limestone);
+                Detail(V(s*44,.4f-CampusLayout.Street,80.14f),V(46,.8f,.055f),limestone);
                 LandscapeTree(V(s*72.4f,-.09f,83.5f),823+s,true);
                 for(int j=0;j<4;j++)
                 {
@@ -175,6 +175,7 @@ namespace LastLecture
                     Orb(V(x+2,.28f,88.81f),V(1.3f,.76f,1.24f),needles);
                 }
             }
+            frame=old;
         }
     }
 }

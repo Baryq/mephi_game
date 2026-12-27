@@ -24,8 +24,8 @@ namespace LastLecture
     {
         internal static readonly List<WindowRoute> Routes=new List<WindowRoute>();
         internal static GameObject LadderPickup, InstalledLadder;
-        public static Vector3 LadderPosition => new Vector3(-94,0,-1.15f);
-        public static Vector3 LadderLanding => new Vector3(-94,H+.06f,1.12f);
+        public static Vector3 LadderPosition => new Vector3(-95.3f,0,-1.15f);
+        public static Vector3 LadderLanding => new Vector3(LadderPosition.x,H+.06f,1.12f);
         static readonly List<Renderer> signals=new List<Renderer>();
         internal static readonly List<WorldAction> Generators=new List<WorldAction>();
         static Material signalRed,signalGreen;
@@ -61,23 +61,22 @@ namespace LastLecture
         {
             var old=frame;
             frame=Matrix4x4.identity;
-            // Close the ruined first flight, including the gap beside the rubble.
-            Box("Заграждение",V(-95.32f,1.58f,63),V(.13f,3.16f,5.84f),slate);
-            Detail(V(-95.4f,1.65f,63),V(.06f,.64f,3.9f),navy);
-            Sign("Б-2   /   ОКНО СО ДВОРА",V(-95.45f,1.66f,63),.19f,Yaw(90),Color.white);
             // The window enters a service room. The automatic shutter opens on arrival.
-            Desk(V(-90,H,1.45f));
-            Action("Loose page",V(-90,H+.87f,1.45f),V(.28f,.035f,.38f),paper,"page","2-page-1");
-            Box("Стена архива",V(-97.36f,H+2.93f,2),V(.2f,.94f,4),wornWall);
-            archiveGate=Box("Рольставни архива",V(-97.36f,H+1.23f,2),V(.18f,2.46f,4),slate);
+            Desk(V(-96.65f,H,.52f));
+            Action("Loose page",V(-96.65f,H+.87f,.52f),V(.28f,.035f,.38f),paper,"page","2-page-1");
+            foreach(float x in new[]{-97.42f,-94.08f})
+                Box("Стена архива",V(x,H+1.7f,1),V(.16f,H,2),wornWall);
+            Box("Стена архива",V(-95.75f,H+2.93f,1.92f),V(3.18f,.94f,.16f),wornWall);
+            archiveGate=Box("Рольставни архива",V(-95.75f,H+1.23f,1.92f),V(3.18f,2.46f,.16f),slate);
             archiveGate.AddComponent<ArchiveShutter>();
-            Sign("АРХИВ   /   ОКНО СО ДВОРА",V(-97.5f,H+2.8f,2),.15f,Yaw(90),Color.white);
-            Lamp(V(-90,H+3.175f,1.5f),true);
-            Box("Площадка обслуживания",V(-94,-.13f,-3.45f),V(19,.26f,6.9f),paving);
+            Sign("АРХИВ   /   ОКНО СО ДВОРА",V(-95.75f,H+2.8f,2.01f),.15f,Yaw(180),Color.white);
+            Lamp(V(-95.75f,H+3.175f,1),true);
+            foreach(int side in Both)
+                Porch(V(side*97,0,0),180,14,2.4f,false);
             for(int i=-3;i<=3;i++)
                 Detail(LadderPosition+V(.24f*i,.013f,0),V(.116f,.018f,.84f),i%2==0?letterLight:slate,Yaw(25));
-            Detail(V(-94,2.1f,-.42f),V(2.64f,.55f,.08f),navy);
-            Sign("СТРЕМЯНКА   /   Б-2",V(-94,2.1f,-.465f),.2f,Quaternion.identity,Color.white);
+            Detail(V(LadderPosition.x,2.1f,-.42f),V(2.64f,.55f,.08f),navy);
+            Sign("СТРЕМЯНКА   /   Б-2",V(LadderPosition.x,2.1f,-.465f),.2f,Quaternion.identity,Color.white);
             frame=old;
         }
 
