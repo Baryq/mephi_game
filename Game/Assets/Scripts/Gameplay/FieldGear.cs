@@ -20,7 +20,7 @@ namespace LastLecture
         }
         internal void RemoveGear(string item)
         {
-            if(item==Cloak) HasCloak=WearingCloak=false;
+            if(item==Cloak) { HasCloak=WearingCloak=false; Message("Плащ сброшен. Защита снята"); }
             else
             {
                 int slot=Array.IndexOf(Slots,item);
@@ -81,7 +81,8 @@ namespace LastLecture
         {
             var saved=frame;
             frame=Matrix4x4.Translate(MapPoint(new Vector3(0,0,39))+new Vector3(-1.32f,0,-1.92f));
-            Box("Стол связи",new Vector3(0,.84f,0),new Vector3(1.95f,.08f,.75f),wood);
+            Box("Стол связи",new Vector3(.34f,.84f,0),new Vector3(2.63f,.08f,.75f),wood);
+            BoltCutters.Spawn(frame);
             foreach(int s in Both) Box("Опора",new Vector3(s*.82f,.4f,0),new Vector3(.06f,.8f,.64f),metal);
             Box("Связь",new Vector3(0,1.04f,-.33f),new Vector3(1.94f,.32f,.048f),trim);
             FrontText("01       /       02       /       КАМЕРЫ",new Vector3(0,1.05f,-.3f),.087f);

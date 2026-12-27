@@ -10,7 +10,7 @@ namespace LastLecture
             var plans=CampusLayout.Rooms(building,level);
             // Give the objects different wings of the floor. Every target is a table
             // in a regular classroom, never a service room or a stair enclosure.
-            var eligible=plans.FindAll(r=>r.Kind=="classroom" && r.Width>=3.3f && r.Depth>7);
+            var eligible=plans.FindAll(r=>(r.Kind=="classroom" || r.Kind=="tiered") && r.Width>=3.3f && r.Depth>7);
             var book=eligible[eligible.Count/4];
             var page=eligible[eligible.Count*3/4];
             bool hasBook=level!=new[]{1,2,3}[building];
@@ -24,7 +24,28 @@ namespace LastLecture
                 marker.transform.SetPositionAndRotation(r.Center,frame.rotation);
                 var info=marker.AddComponent<CampusRoom>();
                 info.Number=r.Number; info.Kind=r.Kind;
-                info.Width=r.ClearWidth; info.Length=r.ClearDepth; info.Height=3.2f;
+                info.Width=r.ClearWidth; info.Length=r.ClearDepth; info.Height=r.Height;
+                info.DoorOffset=r.DoorOffset;
+                if(r.IsSpurHall)
+                {
+                    SpurHall(r);
+                    continue;
+                }
+                if(r.Kind=="library")
+                {
+                    LibraryLevel(r,level==2);
+                    continue;
+                }
+                if(r.Kind=="tiered")
+                {
+                    Vector3 desk=TieredHall(r);
+                    if(hasBook && r.Number==book.Number)
+                        Action("Notebook",desk,V(.35f,.08f,.48f),red,"book",building+"-"+level);
+                    if(r.Number==page.Number)
+                        Action("Loose page",desk,V(.28f,.035f,.38f),paper,"page",building+"-page-"+level);
+                    continue;
+                }
+                detailLayer=IndoorFixtures;
                 bool b=building==2;
                 float w=r.Width,d=r.Depth;
                 bool wc=r.Kind=="restroom";
@@ -37,15 +58,13 @@ namespace LastLecture
                     Box("Перегородка",V(s*(w/2-.07f),1.7f,0),V(.14f,H,d),inside);
                 Box("Стена у окна",V(0,1.7f,d/2-.1f),V(w-.27f,H,.14f),inside);
                 DoorSurround(r,building,level,inside,door);
-                // Windows in these rooms have opaque backing. Keep the hallway and
-                // room shell visible at full range, cull the furniture separately.
+                // Opaque window backing hides the furniture from the street.
+                // Keep the corridor and room shell visible farther than the desks.
                 detailLayer=Furnishings;
                 if(wc) { Washroom(w,d); detailLayer=0; continue; }
-                bool large=r.Kind=="lecture" || r.Kind=="library";
+                bool large=r.Kind=="lecture";
                 bool lateral=w>8.3f && d>6.5f && d<11;
-                Windows(w,d,lateral || r.Kind=="library",b);
-                if(r.Kind=="library") Library(w,d);
-                else
+                Windows(w,d,lateral,b);
                 {
                     var previous=frame;
                     if(lateral) frame*=Matrix4x4.Rotate(Yaw(90));
@@ -83,8 +102,8 @@ namespace LastLecture
                 }
                 int nx=Mathf.Max(1,Mathf.RoundToInt(w/6)), nz=Mathf.Max(1,Mathf.RoundToInt(d/5));
                 for(int i=0;i<nx;i++) for(int j=0;j<nz;j++)
-                    Lamp(V(((i+.5f)/nx-.5f)*w,3.08f,((j+.5f)/nz-.5f)*d),b);
-                AddWindowLight(V(0,2.1f,d/2-1.1f));
+                    Lamp(V(((i+.5f)/nx-.5f)*w,3.134f,((j+.5f)/nz-.5f)*d),b,!large);
+                AddWindowLight(V(0,2.1f,d/2-1.1f),!large);
                 detailLayer=0;
             }
             root=rooms;
@@ -109,17 +128,38 @@ namespace LastLecture
 
         static void DoorSurround(RoomPlan r,int building,int level,Material roomWall,Material leafMat)
         {
-            float w=r.Width,z=-r.Depth/2,jamb=(w-1.5f)/2;
+            float w=r.Width,z=-r.Depth/2,jamb=(w-1.2f)/2;
+            bool mainWing=building==0 && r.Depth<10;
+            bool oak=mainWing && level==2 && Mathf.Abs(r.Center.x)<36;
+            bool media=building==1 && level==3 && r.Kind=="seminar";
+            bool paneled=building==0 && level==2 && r.Number=="Г-316";
             bool wc=r.Kind=="restroom", mural=building==1 && level==1;
+            if(media || paneled) leafMat=bronze;
+            if(mainWing) leafMat=oak?rosewood:Mathf.Abs(r.Center.x)>58?bronze:oakPanel;
             var trimMat=mural?(r.Rotation>0?gold:navy):building==0?walnut:metal;
             foreach(int s in Both)
             {
-                float x=s*(.75f+jamb/2);
+                float x=s*(.6f+jamb/2);
                 Box("Простенок",V(x,1.7f,z),V(jamb,H,.18f),roomWall);
                 Detail(V(x,.095f,z-.11f),V(jamb,.16f,.046f),slate);
-                Detail(V(s*.802f,1.15f,z-.1f),V(.105f,2.3f,.14f),trimMat);
+                Detail(V(s*.652f,1.15f,z-.1f),V(.105f,2.3f,.14f),trimMat);
                 if(jamb<.78f) continue;
-                if(mural)
+                if((mainWing && !oak) || media)
+                    Detail(V(x,1.59f,z-.093f),V(jamb,3.18f,.008f),ivoryPaint);
+                if(paneled) { PanelDisplay(x,z,jamb,true); continue; }
+                if(media) continue;
+                if(r.Number=="Г-220")
+                {
+                    Detail(V(x,1.63f,z-.14f),V(4.62f,1.48f,.07f),oakPanel);
+                    Picture("Фотогалерея второго этажа",frame.MultiplyPoint3x4(V(x,1.63f,z-.18f)),
+                        frame.rotation*Yaw(180),4.45f,1.32f,campusPhotos[s<0?4:6]);
+                    continue;
+                }
+                if(oak)
+                {
+                    PanelDisplay(x,z,jamb,s>0);
+                }
+                else if(mural)
                 {
                     Detail(V(x,1.46f,z-.11f),V(jamb-.03f,2.57f,.03f),s==1?steelBlue:ice);
                     Picture("Научная экспозиция",frame.MultiplyPoint3x4(V(x,1.45f,z-.14f)),
@@ -131,15 +171,28 @@ namespace LastLecture
                     Detail(V(x,1.32f,z-.106f),V(panel,2.13f,.03f),building==1?mint:leafMat);
                     Detail(V(x+panel*.35f,1.28f,z-.143f),V(.035f,.16f,.044f),silver);
                 }
-                else if(jamb>=1.15f) WallExhibition(w,r.Depth);
+                else if(jamb>=1.15f && (!mainWing || level>0 && r.Center.z<69)) WallExhibition(w,r.Depth);
             }
-            Box("Притолока",V(0,2.825f,z),V(1.5f,1.15f,.18f),roomWall);
-            Detail(V(0,2.255f,z-.1f),V(1.7f,.11f,.14f),trimMat);
-            Detail(V(0,2.545f,z-.145f),V(1.52f,.39f,.075f),wc?blue:navy);
-            Detail(V(-.69f,2.545f,z-.19f),V(.06f,.38f,.016f),gold);
-            string label=wc?"WC":r.Number;
-            Sign(label,V(.035f,2.55f,z-.19f),Mathf.Min(.218f,1.38f/label.Length),Quaternion.identity,Color.white);
-            HingedDoor.Create(root,frame.MultiplyPoint3x4(V(0,0,z)),frame.rotation,1.5f,2.22f,.1f,
+            Box("Притолока",V(0,2.825f,z),V(1.2f,1.15f,.18f),roomWall);
+            Detail(V(0,2.255f,z-.1f),V(1.4f,.11f,.14f),trimMat);
+            if(mainWing || media || paneled)
+            {
+                if(!oak && !paneled) Detail(V(0,2.73f,z-.093f),V(1.2f,.99f,.008f),ivoryPaint);
+                if(!media || r.Number!="А-404-I")
+                {
+                    Detail(V(0,2.48f,z-.112f),V(.72f,.24f,.045f),wc?blue:paper);
+                    Sign(wc?"WC":r.Number,V(0,2.48f,z-.14f),.125f,Yaw(0),wc?Color.white:chairMat.color);
+                }
+                if(oak || paneled) Detail(V(0,2.83f,z-.11f),V(1.36f,1.07f,.04f),walnut);
+            }
+            else
+            {
+                Detail(V(0,2.545f,z-.145f),V(1.52f,.39f,.075f),wc?blue:navy);
+                Detail(V(-.69f,2.545f,z-.19f),V(.06f,.38f,.016f),gold);
+                string label=wc?"WC":r.Number;
+                Sign(label,V(.035f,2.55f,z-.19f),Mathf.Min(.218f,1.38f/label.Length),Quaternion.identity,Color.white);
+            }
+            HingedDoor.Create(root,frame.MultiplyPoint3x4(V(0,0,z)),frame.rotation,1.2f,2.22f,.1f,
                 leafMat,metal,"room-"+r.Number,false,false,r.Kind=="library");
         }
 
@@ -160,7 +213,7 @@ namespace LastLecture
                 Detail(V(x,1.86f,z),V(span-.04f,1.99f,.09f),ice);
                 Detail(V(x,1.86f,z-.055f),V(span-.16f,1.82f,.035f),b?windowMat:litGlass);
                 Detail(V(x,1.86f,z-.1f),V(.055f,1.9f,.06f),ice);
-                Detail(V(x,.85f,z-.14f),V(span,.07f,.32f),ice);
+                Sill(V(x,.85f,z-.24f),V(span,.07f,.53f),ice);
                 int slats=Mathf.Clamp(Mathf.RoundToInt(span*5),2,18);
                 for(int j=0;j<slats;j++) Detail(V(x+span*((j+.5f)/slats-.5f),1.88f,z-.18f),
                     V(.075f,1.78f,.024f),blindMat,Yaw(28));
@@ -253,19 +306,6 @@ namespace LastLecture
             Detail(V(0,1.82f,d/2-.58f),V(5.5f,2.25f,.055f),screenMat);
         }
 
-        static void Library(float w,float d)
-        {
-            for(int row=0;row<6;row++)
-            foreach(int s in Both)
-            {
-                float x=s*(w/2-2.4f),z=-d/2+4+row*4;
-                Box("Стеллаж",V(x,1.12f,z),V(3.55f,2.24f,.43f),walnut);
-                for(int i=0;i<5;i++)
-                for(int j=0;j<12;j++)
-                    Detail(V(x+(j-5.5f)*.278f,.28f+.42f*i,z-.24f),V(.265f,.35f,.15f),
-                        (i+j)%3==0?slate:j%2==0?red:paper);
-                TwinDesk(V(s*2.7f,0,z));
-            }
-        }
+
     }
 }

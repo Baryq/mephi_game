@@ -9,19 +9,27 @@ namespace LastLecture
             silver,slate,letterLight,copper,steelBlue,leaf,reading,science;
         static Material[] paths;
         static Material corridorCeiling,galleryStone;
-        static Mesh unitBox;
+        static Mesh unitBox,unitOrb;
         // Thin trim, rails, glazing bars etc. need neither individual colliders nor GameObjects.
-        internal const int SmallDetails=8, Furnishings=9; // TagManager layers
+        internal const int SmallDetails=8, Furnishings=9, IndoorFixtures=10; // TagManager layers
         static int detailLayer;
         static readonly Dictionary<(Material material,int layer,int x,int z), List<CombineInstance>> details=new();
 
+        // The vertices of some generated meshes (notably spruces) are already
+        // in world space. Bucket by the transformed mesh centre, not the pivot.
+        static void QueueGeometry(Mesh mesh,Matrix4x4 matrix,Material mat,int layer)
+        {
+            Vector3 center=matrix.MultiplyPoint3x4(mesh.bounds.center);
+            // Smaller indoor batches keep the per-camera distance cutoffs useful.
+            int span=layer==0 ? 36 : 20;
+            var key=(mat,layer,Mathf.FloorToInt(center.x/span),Mathf.FloorToInt(center.z/span));
+            if(!details.TryGetValue(key,out var pieces)) details.Add(key,pieces=new List<CombineInstance>());
+            pieces.Add(new CombineInstance {mesh=mesh,transform=matrix});
+        }
         static void Detail(Vector3 p,Vector3 size,Material mat,Quaternion? rotation=null)
         {
-            Vector3 center=frame.MultiplyPoint3x4(p);
-            var key=(mat,detailLayer,Mathf.FloorToInt(center.x/24),Mathf.FloorToInt(center.z/24));
-            if(!details.TryGetValue(key,out var pieces)) details.Add(key,pieces=new List<CombineInstance>());
-            pieces.Add(new CombineInstance {mesh=unitBox,transform=Matrix4x4.TRS(center,
-                frame.rotation*(rotation??Quaternion.identity),size)});
+            QueueGeometry(unitBox,Matrix4x4.TRS(frame.MultiplyPoint3x4(p),
+                frame.rotation*(rotation??Quaternion.identity),size),mat,detailLayer);
         }
         static void Rail(Vector3 a,Vector3 b,float w,Material mat)
             => Detail((a+b)*.5f,V(w,w,(b-a).magnitude),mat,Quaternion.LookRotation(b-a));
@@ -29,19 +37,24 @@ namespace LastLecture
         {
             foreach(var pair in details)
             {
-                var m=new Mesh {indexFormat=UnityEngine.Rendering.IndexFormat.UInt32};
+                int vertices=0;
+                foreach(var piece in pair.Value) vertices+=piece.mesh.vertexCount;
+                var m=new Mesh();
+                if(vertices>=65535) m.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
                 m.CombineMeshes(pair.Value.ToArray(),true,true);
                 m.UploadMeshData(true);
                 var g=new GameObject("Архитектурные детали"); g.transform.SetParent(root,false);
                 g.layer=pair.Key.layer;
                 g.AddComponent<MeshFilter>().sharedMesh=m;
-                g.AddComponent<MeshRenderer>().sharedMaterial=pair.Key.material;
+                var renderer=g.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial=pair.Key.material;
+                if(g.layer==SmallDetails)
+                    renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             details.Clear();
         }
         static void SurveyMaterials()
         {
-            details.Clear();
             var g=GameObject.CreatePrimitive(PrimitiveType.Cube);
             unitBox=g.GetComponent<MeshFilter>().sharedMesh;
             Object.Destroy(g);
@@ -64,7 +77,8 @@ namespace LastLecture
             var porcelainStone=Surface("night_stone",Vector2.one);
             porcelainStone.SetFloat("_Glossiness",.49f);
             if(porcelainStone.mainTexture) porcelainStone.mainTexture.anisoLevel=8;
-            paths=new[]{StonePattern(0),StonePattern(1),porcelainStone,StonePattern(3)};
+            paths=new[]{StonePattern(0),StonePattern(1),porcelainStone,StonePattern(3),StonePattern(4),StonePattern(5)};
+            MainSurveyMaterials();
         }
         static Vector2 V2(float x,float y) => new Vector2(x,y);
 
@@ -76,6 +90,7 @@ namespace LastLecture
             var map=new Texture2D(w,h,TextureFormat.RGB24,true);
             var pixels=new Color32[w*h];
             var rng=new System.Random(271+style);
+            Color slateColor=slate.color;
             Color ivory=new Color(.83f,.80f,.73f), grey=new Color(.58f,.59f,.61f),
                 redStone=new Color(.54f,.34f,.29f),honey=new Color(.73f,.60f,.43f);
             for(int j=0;j<h;j++) for(int i=0;i<w;i++)
@@ -97,6 +112,14 @@ namespace LastLecture
                     c=l>44 && l<83? ((a*5+b)%3==0?redStone:grey):ivory;
                     grout=i%128==0||j%128==0||l==44||l==83;
                 }
+                if(style==4)
+                {
+                    int tile=(i+(row%2)*64)/128;
+                    float shade=Mathf.PerlinNoise(tile*4.7f,row*3.17f);
+                    c=shade<.33f?slateColor:shade>.68f?honey:Color.Lerp(grey,ivory,shade);
+                    grout=(i+(row%2)*64)%128==0 || j%64==0;
+                }
+                if(style==5) c=ivory;
                 if(style==3) c=j>62&&j<104||j>280&&j<322 ? redStone : ivory;
                 float n=Mathf.PerlinNoise(i*.028f,j*.021f);
                 float vein=Mathf.Abs(Mathf.Sin(i*.054f+j*.07f+n*8));
@@ -122,54 +145,87 @@ namespace LastLecture
                 if(i%2==0) Detail(V(x,.73f,-.2f),V(.045f,.8f,.045f),silver);
             }
             Detail(V(0,1.12f,0),V(length,.06f,.09f),ice);
-            Detail(V(0,1.1f,-.2f),V(length,.09f,.12f),walnut);
-            for(int i=0;i<2;i++) Detail(V(0,.29f+i*.21f,-.16f),V(length,.075f,.075f),silver);
+            if(!masonry)
+            {
+                Detail(V(0,1.1f,-.2f),V(length,.09f,.12f),walnut);
+                for(int i=0;i<2;i++) Detail(V(0,.29f+i*.21f,-.16f),V(length,.075f,.075f),silver);
+            }
             frame=old;
         }
         static void Corridor(Vector3 p,float yaw,float length,int block,int level)
         {
+            int previous=detailLayer;
+            detailLayer=IndoorFixtures;
             var save=frame; frame=Matrix4x4.TRS(p,Yaw(yaw),Vector3.one);
             int theme=block==0?(level==1?0:2):block==1?(level==1?1:3):block==2?2:0;
+            if(block==0) theme=level==1?(p.x<0?0:5):level==2?5:4;
+            if(block==3 && level==3 && p.x>0) theme=3;
             int n=Mathf.CeilToInt(length/4);
             bool ducts=block==1;
             for(int i=0;i<n;i++)
             {
                 float step=length/n, x=-length*.5f+step*(i+.5f);
-                Detail(V(x,.008f,0),V(step,.014f,3),paths[theme]);
-                Detail(V(x,3.115f,0),V(step,.09f,3),corridorCeiling);
-                Lamp(V(x,2.994f,0),block==2);
+                Detail(V(x,.008f,0),V(step,.014f,3),paths[theme],
+                    theme==4 && i%3==0?Yaw(180):Quaternion.identity);
+                Detail(V(x,3.115f,0),V(step,.09f,3),level==3 && (block==0 || block==3)?ivoryPaint:corridorCeiling);
+                Lamp(V(x,3.025f,0),block==2);
                 if(ducts)
                     foreach(int s in Both)
                     {
                         Detail(V(x,2.92f,s*1.23f),V(step,.13f,.29f),silver);
                         Detail(V(x,2.89f,s*1.22f),V(.04f,.19f,.4f),metal);
                     }
-                if(block==0 && level==1)
+                if(block==0 && level==1 && p.x<0)
                 {
                     foreach(int s in Both)
                         for(int j=0;j<12;j++)
                         {
                             float v=(j+.5f)/12;
-                            Detail(V(x+step*(v-.5f),2.93f-.14f*Mathf.Sin(v*Mathf.PI),s*1.32f),
-                                V(.035f,.055f,.036f),j%4==0?glow:letterLight);
+                            float u=x+step*(v-.5f),h=2.93f-.14f*Mathf.Sin(v*Mathf.PI);
+                            Detail(V(u,h,s*1.32f),V(.047f,.078f,.044f),j%4==0?glow:letterLight);
+                            Rail(V(u-step/24,2.93f-.14f*Mathf.Sin(j*Mathf.PI/12),s*1.32f),
+                                V(u+step/24,2.93f-.14f*Mathf.Sin((j+1)*Mathf.PI/12),s*1.32f),.012f,bronze);
                         }
                     Detail(V(x,2.85f,.48f),V(.012f,.45f,.012f),silver);
                     Orb(V(x,2.65f,.48f),V(.27f,.27f,.27f),i%3==0?blue:i%3==1?gold:red);
                 }
             }
-            if(block==0 || block==4)
+            if((block==0 && level==1 && p.x<0) || block==4)
                 for(int j=0;j<3;j++)
                     Detail(V(0,.018f,-.68f+j*.055f),V(length,.007f,.021f),silver);
+            detailLayer=previous;
             frame=save;
         }
 
+        // Smooth normals keep highlights round on small ornaments and leaf clusters.
+        static Mesh MakeOrb()
+        {
+            const int sides=12, rings=8, stride=sides+1;
+            var vertices=new Vector3[(rings+1)*stride];
+            var normals=new Vector3[vertices.Length];
+            var uv=new Vector2[vertices.Length];
+            var faces=new List<int>(6*sides*(rings-1));
+            for(int y=0;y<=rings;y++)
+            for(int x=0;x<=sides;x++)
+            {
+                int i=y*stride+x;
+                float u=(float)x/sides,v=(float)y/rings;
+                float a=u*2*Mathf.PI,b=(v-.5f)*Mathf.PI;
+                normals[i]=V(Mathf.Cos(b)*Mathf.Cos(a),Mathf.Sin(b),Mathf.Cos(b)*Mathf.Sin(a));
+                vertices[i]=normals[i]*.5f;
+                uv[i]=V2(u,v);
+                if(x==sides || y==rings) continue;
+                if(y>0) { faces.Add(i); faces.Add(i+stride); faces.Add(i+1); }
+                if(y<rings-1) { faces.Add(i+1); faces.Add(i+stride); faces.Add(i+stride+1); }
+            }
+            var mesh=new Mesh {name="Rounded detail",vertices=vertices,normals=normals,uv=uv};
+            mesh.SetTriangles(faces,0);
+            return mesh;
+        }
         static void Orb(Vector3 p,Vector3 size,Material mat,float tilt=0)
         {
-            var g=GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            g.transform.SetParent(root); g.transform.localScale=size;
-            g.transform.SetPositionAndRotation(frame.MultiplyPoint3x4(p),frame.rotation*Quaternion.Euler(0,0,tilt));
-            g.GetComponent<Renderer>().sharedMaterial=mat;
-            Object.Destroy(g.GetComponent<Collider>());
+            QueueGeometry(unitOrb,Matrix4x4.TRS(frame.MultiplyPoint3x4(p),
+                frame.rotation*Quaternion.Euler(0,0,tilt),size),mat,detailLayer);
         }
         static void Plant(Vector3 p)
         {

@@ -14,7 +14,7 @@ namespace LastLecture
             if(owner.Calling && Vector3.Distance(p,RollBook)<4.5f) noise=.7f;
         }
         static string At(string kind,Vector3 p) => System.FormattableString.Invariant($"J|{kind}|{p.x:F3}|{p.y:F3}|{p.z:F3}");
-        string Report => $"J|clock|{Mathf.RoundToInt(Silence*100)}|{(Interrupted?1:0)}|0";
+        string Report => $"J|clock|{Mathf.RoundToInt(Silence*100)}|{(Interrupted?1:0)}|{Mathf.CeilToInt(CallDelay*100)}";
         void Emit(string kind,Vector3 p)
         {
             if(host) Broadcast(At(kind,p),null);
@@ -62,14 +62,17 @@ namespace LastLecture
                 if(!float.TryParse(fields[i+2],NumberStyles.Float,CultureInfo.InvariantCulture,out float value)) return;
                 p[i]=value;
             }
-            if(fields[1]=="clock") { Silence=p.x*.01f; Interrupted=p.y>0; }
+            if(fields[1]=="clock") { Silence=p.x*.01f; Interrupted=p.y>0; CallDelay=Mathf.Clamp(p.z*.01f,0,180); }
             else Effect(fields[1],p);
         }
         internal void AdvanceCall(float dt)
         {
-            if(IsClient || owner.Visiting) return;
+            if(owner.Visiting) return;
+            bool cooling=CallDelay>0;
+            CallDelay=Mathf.Max(0,CallDelay-dt);
+            if(IsClient) return;
             Phones(dt);
-            bool changed=owner.Calling;
+            bool changed=owner.Calling || cooling;
             if(owner.Calling)
             {
                 noise=Mathf.Max(0,noise-dt);
@@ -80,8 +83,8 @@ namespace LastLecture
                 Silence=present && !Interrupted?Silence+dt:0;
                 if(Silence>=8) owner.Commit("answered");
             }
-            if(host && changed && ((report-=dt)<=0 || !owner.Calling))
-            { Broadcast(Report,null); report=.15f; }
+            if(host && changed && ((report-=dt)<=0 || !owner.Calling && CallDelay<=0))
+            { Broadcast(Report,null); report=owner.Calling?.15f:1f; }
         }
     }
 }

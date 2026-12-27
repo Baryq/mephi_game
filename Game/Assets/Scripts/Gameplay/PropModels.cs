@@ -82,6 +82,32 @@ namespace LastLecture
         string current="__unset";
         GameObject model;
         bool protectedSleeve;
+        float drawTime;
+        BoltCutters pliers;
+        public void MoveCutters(float t)
+        {
+            if(!pliers || current!=CampusGame.Cutters) return;
+            float reach=Mathf.Clamp01(t*9);
+            float squeeze=.5f-.5f*Mathf.Cos(t*Mathf.PI*7);
+            model.transform.localRotation=Quaternion.Euler(33+reach*12,-8,-14+reach*11+squeeze*4);
+            // Project the shackle onto the first-person model so the jaws close on it.
+            Vector3 shackle=transform.InverseTransformPoint(CampusWorld.Gate.TransformPoint(.81f,.08f,-.14f));
+            Vector3 tip=shackle*(.62f/Mathf.Max(.22f,shackle.z));
+            Vector3 grip=tip-model.transform.localRotation*(Vector3.up*.184f);
+            model.transform.localPosition=Vector3.Lerp(new Vector3(.235f,-.21f,.54f),grip,reach);
+            pliers.Squeeze(squeeze);
+        }
+        public void MovePad(float progress)
+        {
+            if(!model || current!=CampusGame.Pad) return;
+            var t=model.transform;
+            float lift=Mathf.SmoothStep(0,1,progress/.7f);
+            float push=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.25f,1,progress));
+            float draw=Mathf.SmoothStep(0,1,(Time.time-drawTime)/.28f);
+            t.localPosition=new Vector3(.29f*(1-lift),Mathf.Lerp(-.21f,0,lift)-.34f*(1-draw)*(1-lift)
+                -.055f*Mathf.Sin(lift*Mathf.PI),Mathf.Lerp(.54f,.169f,push));
+            t.localRotation=Quaternion.Slerp(Quaternion.Euler(22,-17,-9),Quaternion.identity,lift);
+        }
         public void Show(string item)
         {
             bool sleeve=item=="Фонарик" && CampusGame.Instance && CampusGame.Instance.WearingCloak;
@@ -90,13 +116,15 @@ namespace LastLecture
             current=item;
             if(model) { model.SetActive(false); Destroy(model); model=null; }
             if(string.IsNullOrEmpty(item)) return;
-            if(item!="Фонарик" && item!="Стремянка" && item!="Батарейка" && item!="Ключ КПП" && !CampusGame.Mobile(item) && item!=CampusGame.Pad) return;
+            if(item!="Фонарик" && item!="Стремянка" && item!="Батарейка" && item!="Ключ КПП" && !CampusGame.Mobile(item) && item!=CampusGame.Pad && item!=CampusGame.Cutters) return;
             var anchor=new GameObject("Held "+item); anchor.transform.SetParent(transform,false); model=anchor;
-            if(CampusGame.Mobile(item) || item==CampusGame.Pad)
+            if(item==CampusGame.Cutters) { pliers=anchor.AddComponent<BoltCutters>(); MoveCutters(0); }
+            else if(CampusGame.Mobile(item) || item==CampusGame.Pad)
             {
                 anchor.transform.localPosition=new Vector3(.29f,-.21f,.54f);
                 anchor.transform.localRotation=Quaternion.Euler(22,-17,-9);
                 CampusGame.Device(anchor.transform,item);
+                if(item==CampusGame.Pad) { drawTime=Time.time; MovePad(0); }
             }
             else if(item=="Фонарик")
             {

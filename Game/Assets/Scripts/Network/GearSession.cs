@@ -26,6 +26,8 @@ namespace LastLecture
         internal bool Placed(string id)=>gear.TryGetValue(id,out var g) && g.moved && g.holder==Ground;
         Gear ring;
         bool manual;
+        internal float CallDelay { get; private set; }
+        internal string CallTime => System.TimeSpan.FromSeconds(Mathf.CeilToInt(CallDelay)).ToString(@"mm\:ss");
         float spamDelay;
         string pending;
         void InitGear()
@@ -68,14 +70,35 @@ namespace LastLecture
                 var t=g.action.transform;
                 t.SetParent(null,true);
                 t.position=g.point;
-                if(g.action.Kind=="cloak") t.localScale=Vector3.one*.46f;
+                if(g.action.Kind=="cloak") FoldCloak(t,true);
             }
             else if(holder==Ground)
             {
                 var t=g.action.transform;
+                if(g.action.Kind=="cloak") FoldCloak(t,false);
                 t.SetParent(g.parent,true); t.localScale=g.scale; t.position=g.point;
             }
             g.action.gameObject.SetActive(holder==Ground);
+        }
+        static void FoldCloak(Transform t,bool dropped)
+        {
+            var cloth=t.GetChild(0);
+            var box=t.GetComponent<BoxCollider>();
+            cloth.localRotation=dropped?Quaternion.Euler(90,17,0):Quaternion.identity;
+            cloth.localScale=dropped?new Vector3(.66f,.49f,.19f):Vector3.one;
+            cloth.localPosition=Vector3.zero;
+            if(!dropped)
+            {
+                box.center=new Vector3(0,.86f,0); box.size=new Vector3(1.04f,1.68f,.53f);
+                return;
+            }
+            var parts=cloth.GetComponentsInChildren<Renderer>(true);
+            if(parts.Length==0) return;
+            var bounds=parts[0].bounds;
+            foreach(var part in parts) bounds.Encapsulate(part.bounds);
+            cloth.position+=t.position-new Vector3(bounds.center.x,bounds.min.y,bounds.center.z);
+            box.center=Vector3.up*.065f;
+            box.size=new Vector3(bounds.size.x,.13f,bounds.size.z);
         }
         void Change(Gear g,int holder)
         {
@@ -108,7 +131,7 @@ namespace LastLecture
         {
             if(!Mobile(from)) return;
             var target=gear[Other(from)];
-            if(target.holder==Gone) owner.Message("Абонент недоступен. Приманка использована");
+            if(CallDelay>0) owner.Message("Следующий звонок через "+CallTime);
             else if(!Placed(target.Id)) owner.Message("Оставь второй телефон на земле  ·  P");
             else if(ring!=null) owner.Message("Линия занята");
             else RequestGear("call",gear[from]);
@@ -153,7 +176,7 @@ namespace LastLecture
             }
             if(verb=="use" && g.action.Kind=="battery") Change(g,Gone);
             if(verb=="link" && g.Id==Pad) { Linked=true; Change(g,id); }
-            if(verb=="call" && Mobile(g.Id) && ring==null && Placed(Other(g.Id))) BeginRing(gear[Other(g.Id)],true);
+            if(verb=="call" && Mobile(g.Id) && CallDelay<=0 && ring==null && Placed(Other(g.Id))) BeginRing(gear[Other(g.Id)],true);
         }
         void ReadGear(Peer peer,string line)
         {
@@ -192,6 +215,11 @@ namespace LastLecture
         void BeginRing(Gear phone,bool bait)
         {
             ring=phone; manual=bait; echo=5; nextPulse=0;
+            if(bait)
+            {
+                CallDelay=180;
+                if(host) Broadcast(Report,null);
+            }
             if(!bait) Emit("spam",Participant(phone.holder).position);
         }
         void Phones(float dt)
@@ -219,7 +247,7 @@ namespace LastLecture
             }
             if(echo<=0)
             {
-                if(manual) Change(ring,Gone);
+                // Both handsets remain available after the call.
                 ring=null;
             }
         }

@@ -23,13 +23,13 @@ namespace LastLecture
 
         void Stow()
         {
+            EndCut();
             focus=null; cabinet=null; canKey=false; KeyProgress=0;
             held.Show(null); Torch.enabled=false;
         }
 
         internal void Caught()
         {
-            if(Hidden) return;
             if(session.Ladder.Carrying || session.Ladder.Waiting) session.LadderAction("drop");
             if(quickCall && !Answered && !session.Multiplayer) { ReturnToCall(); return; }
             Teleport(CampusWorld.MapPoint(new Vector3(0,.2f,39)));
@@ -47,8 +47,8 @@ namespace LastLecture
             if(Hidden)
             {
                 actionHint="E   Выйти из шкафа";
-                look=Mathf.Clamp(look+Input.GetAxis("Mouse X")*1.6f,-48,48);
-                pitch=Mathf.Clamp(pitch-Input.GetAxis("Mouse Y")*1.6f,-16,16);
+                look=Mathf.Clamp(look+Input.GetAxis("Mouse X")*1.6f*sensitivity/2.4f,-48,48);
+                pitch=Mathf.Clamp(pitch-Input.GetAxis("Mouse Y")*1.6f*sensitivity/2.4f,-16,16);
                 View.transform.localRotation=Quaternion.Euler(pitch,look,0);
                 if(Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.H)) LeaveLocker();
                 return true;
@@ -63,11 +63,11 @@ namespace LastLecture
             var ladder=session.Ladder;
             if(ladder.Carrying || Equipped=="Стремянка")
             {
-                if(ladder.Carrying) actionHint="Несите к окну за Б     /     Q   Поставить     E   Опустить";
-                if(ladder.Carrying && (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.P))) { session.LadderAction("drop"); return true; }
-                if(Input.GetKeyDown(KeyCode.Q))
+                if(ladder.Carrying) actionHint="Несите к окну за Б     /     E   Поставить     Q   Опустить";
+                if(ladder.Carrying && Input.GetKeyDown(KeyCode.Q)) { session.LadderAction("drop"); return true; }
+                if(Input.GetKeyDown(KeyCode.E) && (ladder.Carrying || ladder.InPlace(Player.position)))
                 {
-                    if(!ladder.InPlace(Player.position)) Message("Нужна жёлтая отметка у генератора за корпусом Б");
+                    if(!ladder.InPlace(Player.position)) Message("Нужна жёлтая отметка под окном архива за корпусом Б");
                     else if(ladder.Carrying && !ladder.BothInPlace()) Message("Оба игрока должны быть у отметки");
                     else session.LadderAction("place");
                     return true;
@@ -76,8 +76,8 @@ namespace LastLecture
             }
             if(ladder.Waiting)
             {
-                actionHint="Нужен второй игрок     /     E   Отпустить";
-                if(Input.GetKeyDown(KeyCode.E)) { session.LadderAction("drop"); return true; }
+                actionHint="Нужен второй игрок     /     Q   Отпустить";
+                if(Input.GetKeyDown(KeyCode.Q)) { session.LadderAction("drop"); return true; }
                 return false;
             }
             if(!controller.isGrounded) return false;
@@ -88,7 +88,7 @@ namespace LastLecture
                 bool boost=enter && window.Access==Access.Boost;
                 braced=boost && crouch;
                 if(window.Access==Access.Ladder && !LadderPlaced)
-                    actionHint="Q   Установить стремянку с площади";
+                    actionHint="E   Установить стремянку с площади";
                 else if(braced) actionHint="Подсадка готова     /     Напарник нажимает ПРОБЕЛ";
                 else if(boost && !session.CanBoost(window)) actionHint="Нужен напарник у окна     /     CTRL   Подсадить";
                 else actionHint=window.Access==Access.Ladder ?
@@ -229,6 +229,7 @@ namespace LastLecture
             locker=null; waitingForLocker=false; motion=StudentPose.Stand; route=null; PoseTime=0;
             crouch=false; velocity=0;
             controller.height=1.8f; controller.center=Vector3.up*.9f; controller.enabled=true;
+            CampusPatrol.AllowPassage(controller);
             View.transform.localPosition=Vector3.up*1.58f;
             View.transform.localRotation=Quaternion.Euler(pitch,0,0);
             hands.Hide();
@@ -236,6 +237,7 @@ namespace LastLecture
         }
         internal void CancelMovement()
         {
+            EndCut();
             CloseTablet();
             ReleaseDoor();
             if(motion==StudentPose.UnderDesk) Player.position=returnPoint;

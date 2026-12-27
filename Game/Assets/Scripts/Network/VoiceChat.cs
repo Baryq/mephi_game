@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using UnityEngine;
@@ -25,17 +25,21 @@ namespace LastLecture
         public string Status => status;
         public float Level => level;
         public bool Active => recordingActive;
+        public bool Sending { get; private set; }
+        float receivingUntil;
+        public bool Receiving => Time.unscaledTime<receivingUntil;
 
         sealed class Stream
         {
             public readonly ConcurrentQueue<float> Samples=new ConcurrentQueue<float>();
             public GameObject Object;
+            public AudioSource Source;
             public AudioClip Clip;
             public bool Ready;
             public float NextHearing;
             public void Read(float[] data)
             {
-                if(!Ready && Samples.Count>=Frame*2) Ready=true;
+                if(!Ready && Samples.Count>=Frame) Ready=true;
                 for(int i=0;i<data.Length;i++)
                 {
                     if(Ready && Samples.TryDequeue(out float sample)) data[i]=sample;
@@ -52,6 +56,13 @@ namespace LastLecture
             bool live=game && game.isActiveAndEnabled && game.Playing && Application.isFocused && !Application.isBatchMode;
             if(live && Input.GetKeyDown(KeyCode.V)) { muted=!muted; retryAt=0; }
             bool transmit=live && !muted;
+            if(live && Input.GetKeyDown(KeyCode.B) && CampusGame.Mobile(game.Equipped))
+            {
+                if(muted) game.Message("Рация · включи микрофон клавишей V");
+                else if(session.RadioPartner(session.Self)<0) game.Message("Второй телефон должен быть у напарника");
+            }
+            Sending=transmit && recordingActive && CampusGame.Mobile(game.Equipped) &&
+                Input.GetKey(KeyCode.B) && session.RadioPartner(session.Self)>=0;
             if(transmit && !recordingActive && Time.unscaledTime>=retryAt)
             {
                 retryAt=Time.unscaledTime+5;
@@ -88,7 +99,7 @@ namespace LastLecture
                     status=session.Active ? "Микрофон включён" : "Микрофон включён · без сети";
                     if(rms>.008f)
                     {
-                        if(session.Active) session.PublishVoice(Convert.ToBase64String(bytes));
+                        if(session.Active) session.PublishVoice(Convert.ToBase64String(bytes),Sending);
                         if(!session.IsClient && Time.time>=nextHearing && game && game.Player)
                         {
                             CampusPatrol.HearVoice(game.Player.position,VoiceRadius(rms));
@@ -100,6 +111,12 @@ namespace LastLecture
             }
             foreach(var pair in streams)
             {
+                if(pair.Key<0)
+                {
+                    if(pair.Value.Source) pair.Value.Source.volume=session.RadioPartner(session.Self)==~pair.Key?CampusGame.VoiceLevel:0;
+                    continue;
+                }
+                if(pair.Value.Source) pair.Value.Source.volume=CampusGame.VoiceLevel;
                 Transform avatar=session.Avatar(pair.Key);
                 if(avatar && pair.Value.Object) pair.Value.Object.transform.position=avatar.position+Vector3.up*1.25f;
             }
@@ -126,25 +143,34 @@ namespace LastLecture
             status="Микрофон выключен";
         }
 
-        public void Receive(int id,string encoded)
+        public void Receive(int id,string encoded,bool radio=false)
         {
+            if(id<0 || (radio && session.RadioPartner(session.Self)!=id)) return;
             byte[] bytes;
             try { bytes=Convert.FromBase64String(encoded); }
             catch(FormatException) { return; }
             if(bytes.Length!=Frame*2) return;
             Transform avatar=session.Avatar(id);
             if(!avatar) return;
-            if(!streams.TryGetValue(id,out Stream stream))
+            int key=radio?~id:id;
+            if(radio) receivingUntil=Time.unscaledTime+.36f;
+            if(!streams.TryGetValue(key,out Stream stream))
             {
                 stream=new Stream();
                 stream.Object=new GameObject("Voice "+id);
                 stream.Object.transform.position=avatar.position;
-                var source=stream.Object.AddComponent<AudioSource>();
-                source.spatialBlend=1; source.minDistance=2; source.maxDistance=24;
+                var source=stream.Source=stream.Object.AddComponent<AudioSource>();
+                source.volume=CampusGame.VoiceLevel;
+                source.spatialBlend=radio?0:1; source.minDistance=2; source.maxDistance=24;
+                if(radio)
+                {
+                    stream.Object.AddComponent<AudioHighPassFilter>().cutoffFrequency=310;
+                    stream.Object.AddComponent<AudioLowPassFilter>().cutoffFrequency=3550;
+                }
                 source.rolloffMode=AudioRolloffMode.Linear;
                 stream.Clip=AudioClip.Create("Voice stream",Rate,1,Rate,true,stream.Read);
                 source.clip=stream.Clip; source.loop=true; source.Play();
-                streams[id]=stream;
+                streams[key]=stream;
             }
             if(stream.Samples.Count>Rate)
                 while(stream.Samples.TryDequeue(out _)) { }
@@ -170,6 +196,7 @@ namespace LastLecture
         }
         public void Remove(int id)
         {
+            if(id>=0) Remove(~id);
             if(!streams.TryGetValue(id,out Stream stream)) return;
             if(stream.Object) Destroy(stream.Object);
             if(stream.Clip) Destroy(stream.Clip);

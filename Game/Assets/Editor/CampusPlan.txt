@@ -31,9 +31,9 @@ footer{justify-content:space-between;border-top:1px solid #bdc9c4;padding-top:12
 <textarea hidden id="data"><!--ROOMS--></textarea>
 <script>
 const $=q=>document.querySelector(q),svg=$("svg"),input=$("input"),all=$("#data").value.trim().split(/\r?\n/).slice(1).map(l=>{
- const [b,f,id,t,w,d,h,a,x,z,r]=l.split(";");return {b,f:+f,id,t,w:+w,d:+d,h,a,x:+x,z:+z,r:+r}
+ const [b,f,id,t,w,d,h,a,x,z,r]=l.split(";");return {b,f:+f,id,t,w:+w,d:+d,h,a,x:-x,z:+z,r:-r}
 });
-const type={classroom:'Аудитория',seminar:'Семинарская',library:'Библиотека',lecture:'Зал',restroom:'Санузел',dining:'Столовая',kitchen:'Кухня',coffee:'Кофейня',office:'Студенческий офис',buffet:'Буфет'};
+const type={tiered:'Лекционная аудитория',classroom:'Аудитория',seminar:'Семинарская',library:'Библиотека',lecture:'Зал',restroom:'Санузел',dining:'Столовая',kitchen:'Кухня',coffee:'Кофейня',office:'Студенческий офис',buffet:'Буфет'};
 const byId=id=>document.getElementById(id);
 let floor=2,selected=null,drag=null,view=[-121,-58,242,167];
 for(let r of all){let opt=document.createElement("option");opt.value=r.id;opt.label=type[r.t];$("#rooms").append(opt)}
@@ -41,6 +41,28 @@ function el(tag,props,text){let e=document.createElementNS(svg.namespaceURI,tag)
 function rect(x,y,w,h,fill="#fff",stroke="#38545b",sw=.32){return el("rect",{x,y,width:w,height:h,fill,stroke,"stroke-width":sw})}
 function label(x,y,t,size=2,angle=0){return el("text",{x,y,"font-size":size,transform:"rotate("+angle+" "+x+" "+y+")"},t)}
 function stair(x,y,w,h){rect(x,y,w,h,"#f3be6c");for(let i=1;i<7;i++)rect(x+w*i/7,y,0,h,"none","#91683d",.15)}
+function spurHall(r){return r.id==="А-100"||r.id==="Б-100"}
+function spurRoute(x){
+ const strip=(cx,z,w,h,color="#fff")=>rect(cx-w/2,z,w,h,color,"#526a6d",.1).setAttribute("pointer-events","none");
+ function flight(cx,z,w){
+  strip(cx,z,w,2.04,"#f3be6c");
+  for(let i=1;i<6;i++)strip(cx,z+i*.34,w,0);
+ }
+ strip(x,38.9,17.7,3.1);
+ strip(x,41.8,2.55,1.3);
+ flight(x,42.96,2.8);
+ for(let s of [-1,1]){
+  let a=x+s*8.04;
+  strip(a,24,1.52,15.2);
+  flight(a,28.02,1.52);
+   strip(a,30.06,1.52,.34,"#f3be6c");
+   strip(a,25.88,1.52,.94,"#f3be6c");
+   strip(a,21.6,1.92,2.4,"#f3be6c");
+  strip(x+s*6.15,38.9,.13,3.1,"#38545b");
+  for(let [cx,cy] of [[x+s*6.15,40.45],[a,24]])
+   el("circle",{cx,cy,r:.46,fill:"#26414b","pointer-events":"none"});
+ }
+}
 function redraw(){
  svg.replaceChildren();
  for(let i=1;i<=4;i++)byId("f"+i).className=i===floor?"sel":"";
@@ -51,10 +73,34 @@ function redraw(){
   if(floor===2)rect(s*72-16,4.5,32,3);
   if(floor===1){rect(s*40-1.5,42,3,16);rect(s*40-9,24,18,18);label(s*82,69,s<0?"◀ А":"Б ▶",2.4)}
  }
- rect(-72,58,144,22);rect(-9.5,23,19,36);rect(-13.8,75,27.6,12);
- stair(-10.5,67,21,3);stair(-2.1,70,4.2,5);
+ if(floor===4){
+  rect(-72,67.5,144,12.5);rect(-10.4,56,20.8,11.5);
+ }else rect(-72,58,144,22);
+ rect(-10.4,56,20.8,2);
+ if(floor>1)rect(-9.5,23,19,30);
+ rect(-7.8,53,15.6,3);
+ stair(-7.8,56,15.6,2.6);stair(-2.1,58.6,4.2,7);
+ if(floor===4)label(0,63,"×",2.5);
  for(let s of [-1,1])stair(s*69-3,70.5,6,9.5);
- label(0,94,"Г",5);label(0,100,floor===1?"Главный вход":"Площадь",2.45);
+ if(floor===1){
+  rect(-63.5,50.16,7,3.46,"#c6b398");
+  for(let x of [-61.8,-58.2])rect(x-.76,47.74,1.52,1.42,"#85939c");
+  label(-60,44,"Генераторы",1.56);
+  for(let s of [-1,1]){
+   stair(s*6.6-1.2,58.6,2.4,2);
+   stair(s*12-1.75,75.45,3.5,2.8);
+   rect(s*10.8-3,58,6,9.5,"#b09a80");
+   label(s*10.8,62.8,"Гардероб",1.12,-90);
+   for(let z of [71.35,74.8]) for(let x of [2.8,8.94]) rect(s*x-.36,z-.36,.72,.72,"#38545b");
+   stair(s*69-1.5,80,3,3);
+  }
+  for(let s of [-1,1]) for(let [x,z] of [[s*69,80],[s*7.8,56.95]])
+   el("circle",{cx:x,cy:z,r:.51,fill:"#26414b"});
+  for(let z of [78.25,80.24])for(let x of [-5.4,0,5.4])rect(x-1.36,z-.13,2.72,.26,"#26414b");
+ }
+ for(let s of [-1,1])rect(s*3.75-1.65,58.6,3.3,7,"#8899a6");
+ if(floor>1)label(0,54.5,"Между "+(floor-1)+" и "+floor,1.39);
+ label(0,88,"Г",5);label(0,94,floor===1?"Главный вход":"Площадь",2.45);
  if(floor<=2){
   rect(-56,-47,112,62);rect(-25,-33,50,24,"#dae3cb");
   label(0,-54,"50",5);label(0,-21,"Внутренний двор",2.6);
@@ -66,15 +112,21 @@ function redraw(){
   let node=rect(r.x-w/2,r.z-h/2,w,h,c,"#395a60",.17);
   node.setAttribute("class","room"+(selected===r?" chosen":""));
   node.onclick=()=>{if(!moved){selected=r;redraw()}};
-  let t=r.t==="restroom"?"WC":r.id.replace(/^[ГАБ]-/,"");
+  if(r.t==="library" && floor===3)rect(-3.45,25,6.9,20,"#efeaf7","#705c92",.1).setAttribute("pointer-events","none");
+  let t=r.t==="restroom"?"WC":spurHall(r)?r.id:r.id.replace(/^[ГАБ]-/,"");
   let rotate=w<h && w<10;
   label(r.x,r.z,t,Math.min(1.95,(rotate?h:w)*1.36/t.length,Math.min(w,h)*.61),rotate?-90:0);
+  if(spurHall(r)){spurRoute(r.x);continue}
   let a=r.r*Math.PI/180;
-  el("circle",{cx:r.x-Math.sin(a)*r.d/2,cy:r.z-Math.cos(a)*r.d/2,r:.39,fill:"#26414b","pointer-events":"none"});
+  let offset=(r.w+.28)/2-1.52;
+  if(r.t==="tiered")rect(r.x+offset-1,r.z-h/2+.92,2,1.36,"#f3be6c").setAttribute("pointer-events","none");
+  for(let dx of r.t==="tiered"?[-offset,offset]:[0])
+   el("circle",{cx:r.x+dx-Math.sin(a)*r.d/2,cy:r.z-Math.cos(a)*r.d/2,r:.39,fill:"#26414b","pointer-events":"none"});
  }
  let r=selected;
- $("#result").innerHTML=r?"<small>"+type[r.t].toUpperCase()+"</small><h2>"+r.id+"</h2><p>"+r.w+" × "+r.d+" м &nbsp; / &nbsp; "+r.a+" м²</p><p>X "+r.x+" &nbsp; Z "+r.z+"</p>":
- "<small>"+all.filter(r=>r.f===floor).length+" ПОМЕЩЕНИЙ</small><h2>"+(floor===1?"Входы со двора":floor===2?"А, Б, Г и 50":"А, Б и Г")+"</h2><p>"+(floor===1?"Под переходами между Г и боковыми корпусами проходит дорога.":floor===2?"Г соединён с А и Б. Две стеклянные галереи ведут в корпус 50.":"Из Г можно пройти в А и Б. К корпусу 50 спустись на второй этаж.")+"</p><p class=hint>Выбери помещение на плане. Точкой отмечен вход.</p>"
+ $("#result").innerHTML=r?"<small>"+type[r.t].toUpperCase()+"</small><h2>"+r.id+"</h2><p>"+r.w+" × "+r.d+" м &nbsp; / &nbsp; "+r.a+" м²</p><p>X "+(-r.x)+" &nbsp; Z "+r.z+"</p>":
+ "<small>"+all.filter(r=>r.f===floor).length+" ПОМЕЩЕНИЙ</small><h2>"+(floor===1?"Входы со двора":floor===2?"А, Б, Г и 50":"А, Б и Г")+"</h2><p>"+(floor===1?"Под переходами между Г и боковыми корпусами проходит дорога.":floor===2?"Г соединён с А и Б. Две стеклянные галереи ведут в корпус 50.":"Из Г можно пройти в А и Б. К корпусу 50 спустись на второй этаж.")+"</p><p class=hint>Выбери помещение на плане. Точки отмечают входы.</p>"
+ if(r && spurHall(r))$("#result").insertAdjacentHTML("beforeend","<p>Из корпуса Г пройди по стеклянному переходу и спустись в предхолл. За левой и правой дверями проходы ведут к лестницам. Наверху сверни к доске или иди прямо во двор.</p>");
 }
 function setView(v){view=v;svg.setAttribute('viewBox',v.join(' '))}
 function fit(){setView([-121,-58,242,167])}
@@ -85,10 +137,10 @@ $('#fit').onclick=fit;$('#minus').onclick=()=>zoom(1.3);$('#plus').onclick=()=>z
 svg.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?1.18:1/1.18,point(e))};
 let moved=false;
 svg.onpointerdown=e=>{moved=false;drag=[point(e),e.clientX,e.clientY]};
-svg.onpointermove=e=>{let p=point(e);$('#coords').textContent="X "+p.x.toFixed(1)+"   Z "+p.y.toFixed(1);
+svg.onpointermove=e=>{let p=point(e);$('#coords').textContent="X "+(-p.x).toFixed(1)+"   Z "+p.y.toFixed(1);
  if(drag && Math.hypot(e.clientX-drag[1],e.clientY-drag[2])>4){moved=true;setView([view[0]+drag[0].x-p.x,view[1]+drag[0].y-p.y,view[2],view[3]])}};
 window.onpointerup=window.onpointercancel=()=>drag=null;
-const norm=s=>s.toUpperCase().replace(/[-\s]/g,"").replace(/^A/,"А").replace(/^B/,"Б");
+const norm=s=>s.toUpperCase().replace(/[-\s]/g,"").replace(/^A/,"А").replace(/^B/,"Б").replace(/^G/,"Г");
 $('form').onsubmit=e=>{e.preventDefault();let k=norm(input.value),r=k&&all.find(r=>norm(r.id)===k);
  if(!r){$('#result').textContent='Такого номера в игре нет. Введи корпус и номер, например А-213.';return}
  selected=r;floor=r.f;redraw();setView([r.x-40,r.z-27,80,54])};

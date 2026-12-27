@@ -58,14 +58,28 @@ namespace LastLecture
 
         void Awake()
         {
+            LoadOptions();
             Instance = this;
-            Application.targetFrameRate = 60;
+            session=gameObject.AddComponent<LocalSession>();
+            Application.runInBackground=true;
+            if(DirectStart()) BeginMatch();
+            else OpenTitle();
+        }
+        internal void BeginMatch()
+        {
+            if(Player) return;
+            if(titleCamera) { titleCamera.gameObject.SetActive(false); Destroy(titleCamera.gameObject); }
+            if(shade) Destroy(shade);
+            ui?.ReleaseTitle();
+            PlayerPrefs.Save();
+            options=false;
             CampusWorld.Build(this);
             var player = new GameObject("Player");
             Player = player.transform;
             Player.position = CampusWorld.MapPoint(new Vector3(0, .15f, 39));
             Player.rotation=Quaternion.Euler(0,yaw,0);
             controller = player.AddComponent<CharacterController>();
+            CampusPatrol.AllowPassage(controller);
             Steps=player.AddComponent<Footsteps>();
             controller.height = 1.8f; controller.center = new Vector3(0,.9f,0);
             controller.stepOffset = .36f; controller.radius = .32f;
@@ -81,6 +95,7 @@ namespace LastLecture
             var distances=new float[32];
             distances[CampusWorld.SmallDetails]=24;
             distances[CampusWorld.Furnishings]=42;
+            distances[CampusWorld.IndoorFixtures]=96;
             View.layerCullDistances=distances;
             View.layerCullSpherical=true;
             View.backgroundColor=RenderSettings.fogColor;
@@ -92,11 +107,11 @@ namespace LastLecture
             Torch.intensity = 2.45f; Torch.shadows = LightShadows.Soft;
             held=View.gameObject.AddComponent<HeldItems>();
             held.Show(Equipped);
-            session = gameObject.AddComponent<LocalSession>();
             session.Initialize(this);
             hands=new StudentHands(View.transform);
             voice=gameObject.AddComponent<VoiceChat>();
             voice.Initialize(session);
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--title-check")>=0) voice.enabled=false;
             gameObject.AddComponent<RadiationEffects>().Initialize(this);
             Lock(true);
             quickCall=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"--roll-call")>=0;
@@ -107,7 +122,9 @@ namespace LastLecture
 
         void Lock(bool value)
         {
+            EndCut();
             ReleaseDoor();
+            if(value && paused && options) PlayerPrefs.Save();
             paused = !value;
             inventory=false;
             KeyProgress=0;
@@ -240,7 +257,8 @@ namespace LastLecture
 
         void Update()
         {
-            if (!Player || hudPreview) return;
+            if(!Player) { TitleInput(); return; }
+            if(hudPreview) return;
             UpdateFrameCounter();
             CampusWorld.UpdateLights(monitor?monitor.transform.position:Player.position);
             if (Won) return;
@@ -258,7 +276,7 @@ namespace LastLecture
             {
                 for(int i=0;i<Slots.Length;i++)
                     if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i))) inspected=i;
-                if(Input.GetKeyDown(KeyCode.P)) { Discard(inspected); return; }
+                if(Input.GetKeyDown(KeyCode.Q)) { Discard(inspected); return; }
                 if(Input.GetKeyDown(KeyCode.C)) { inspected=Slots.Length; ToggleCloak(); }
                 else if(Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Return)) UseInspected();
                 return;
@@ -273,10 +291,10 @@ namespace LastLecture
                 Message("Радиация 100%. Найди туалет для дезактивации.");
             }
             Haunting(p);
-            if(TabletInput()) return;
+            if(TabletInput()) { EndCut(); return; }
             if(UpdateSpecial()) return;
-            yaw += Input.GetAxis("Mouse X") * 2.4f;
-            pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * 2.4f,-85,85);
+            yaw += Input.GetAxis("Mouse X") * sensitivity;
+            pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * sensitivity,-85,85);
             Player.rotation = Quaternion.Euler(0,yaw,0);
             View.transform.localRotation = Quaternion.Euler(pitch,0,0);
             if (!session.Ladder.Carrying && (Input.GetKeyDown(KeyCode.LeftControl) || Input.GetKeyDown(KeyCode.RightControl)))
@@ -320,7 +338,7 @@ namespace LastLecture
                 else if(Charge<=0) Message("Нужна батарейка — R");
                 else torchOn=!torchOn;
             }
-            if(Input.GetKeyDown(KeyCode.P)) { Discard(Selected); return; }
+            if(Input.GetKeyDown(KeyCode.Q)) { Discard(Selected); return; }
             if(Input.GetKeyDown(KeyCode.R)) ReplaceBattery();
             SyncHeld();
             if(Torch.enabled) Charge=Mathf.Max(0,Charge-Time.deltaTime);
@@ -330,7 +348,7 @@ namespace LastLecture
             if(!canKey && Physics.Raycast(View.transform.position,View.transform.forward,out RaycastHit hit,3.2f))
             {
                 focus=hit.collider.GetComponentInParent<WorldAction>();
-                if(!focus && DeskTarget(hit)) return;
+                if(!focus && DeskTarget(hit)) { EndCut(); return; }
                 var door=hit.collider.GetComponentInParent<HingedDoor>();
                 if(door && door.IsCabinet && door.CanEnter(Player.position)) cabinet=door;
                 DoorInput(door);
@@ -354,7 +372,8 @@ namespace LastLecture
                     point=noiseHit.point+noiseHit.normal*.2f;
                 session.Noise(point); Message("Шум отвлёк ближайший патруль");
             }
-            if (focus && Input.GetKeyDown(KeyCode.E))
+            GateInput();
+            if (focus && focus.Kind!="gate" && Input.GetKeyDown(KeyCode.E))
             {
                 focus.Use(this);
                 focus=null;
@@ -365,6 +384,7 @@ namespace LastLecture
         {
             CancelMovement();
             controller.enabled=false; Player.position=p; controller.enabled=true; velocity=0;
+            CampusPatrol.AllowPassage(controller);
         }
 
         void SyncHeld()
@@ -385,7 +405,7 @@ namespace LastLecture
         public string Kind, Id;
         public RestroomStall Stall;
         public HingedDoor Door;
-        public string Prompt => Kind=="device"?"Взять · "+Id:Kind=="key"?"Подобрать ключ КПП":Door ? (Door.Locked?"Двери закрыты":(Door.IsOpen?"Закрыть":"Открыть")+(Door.IsCabinet?" шкаф":" дверь")) : Kind=="flashlight"?"Подобрать фонарик":
+        public string Prompt => Kind=="gate"?CampusGame.Instance.GatePrompt:Kind=="device"?"Взять · "+Id:Kind=="key"?"Подобрать ключ КПП":Door ? (Door.Locked?"Двери закрыты":(Door.IsOpen?"Закрыть":"Открыть")+(Door.IsCabinet?" шкаф":" дверь")) : Kind=="flashlight"?"Подобрать фонарик":
             Kind=="book" && Id=="2-0" && !CampusGame.Instance.Answered && !CampusGame.Instance.Visiting?"Перекличка":
             Kind=="book"?"Подобрать тетрадь":Kind=="page"?"Подобрать страницу":
             Kind=="cloak"?"Надеть защитный плащ":Kind=="toilet"?"Сбросить радиацию":Kind=="power"?CampusGame.Instance.GeneratorPrompt(this):

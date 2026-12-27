@@ -16,8 +16,7 @@ namespace LastLecture
             Player.rotation=Quaternion.Euler(0,yaw,0);
             Message("Перекличка  ·  "+RollRoom+"   /   H под парту, Shift тихий шаг");
         }
-        float glassDelay, whisperDelay=5;
-        int whisper;
+        float glassDelay;
         internal bool Calling,Answered;
         internal bool NearBook => Vector3.Distance(Player.position,RollBook)<3.8f;
         internal void TouchBook()
@@ -29,7 +28,7 @@ namespace LastLecture
         internal static void Sound(string clip,Vector3 position,float volume=1)
         {
             var audio=Resources.Load<AudioClip>(clip);
-            if(audio) AudioSource.PlayClipAtPoint(audio,position,volume);
+            if(audio) AudioSource.PlayClipAtPoint(audio,position,volume*EffectLevel);
         }
         void Haunting(Vector3 p)
         {
@@ -44,13 +43,6 @@ namespace LastLecture
             {
                 if(Answered) Destroy(callLight.gameObject);
                 else callLight.intensity=Calling?1.6f+Mathf.Sin(Time.time*6)*1.25f:.94f;
-            }
-            if(!Power && InBuildingB(p) && (whisperDelay-=Time.deltaTime)<=0)
-            {
-                bool under=motion==StudentPose.UnderDesk;
-                Vector3 side=under?-Player.forward:(whisper%2==0?Player.right:-Player.right);
-                Sound(under?"EchoDesk":whisper%2==0?"EchoDoor":"EchoSafe",View.transform.position+side*1.35f,.86f);
-                whisper++; whisperDelay=Random.Range(19f,34f);
             }
             if(!holding && !repairing && (motion==StudentPose.Stand || Hidden || motion==StudentPose.UnderDesk)
                 && !session.Ladder.Carrying && !session.Ladder.Waiting)
@@ -88,7 +80,6 @@ namespace LastLecture
         {
             returnPoint=Player.position; end=center; leavingDesk=false;
             Begin(StudentPose.UnderDesk,.64f);
-            if(!Power && InBuildingB(center)) whisperDelay=Mathf.Min(whisperDelay,2.4f);
         }
         internal void UpdateDesk(float dt)
         {
@@ -99,8 +90,8 @@ namespace LastLecture
             if(t>=1 && !leavingDesk)
             {
                 actionHint=Mobile(Equipped)?"H   Вылезти     /     T   Позвонить":"H   Вылезти";
-                yaw+=Input.GetAxis("Mouse X")*1.6f;
-                pitch=Mathf.Clamp(pitch-Input.GetAxis("Mouse Y")*1.3f,-28,28);
+                yaw+=Input.GetAxis("Mouse X")*1.6f*sensitivity/2.4f;
+                pitch=Mathf.Clamp(pitch-Input.GetAxis("Mouse Y")*1.3f*sensitivity/2.4f,-28,28);
                 if(Input.GetKeyDown(KeyCode.H) || Input.GetKeyDown(KeyCode.E))
                 {
                     leavingDesk=true; end=returnPoint; Begin(StudentPose.UnderDesk,.6f);

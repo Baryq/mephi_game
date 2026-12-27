@@ -22,9 +22,9 @@ namespace LastLecture
             Lock(true);
         }
 
-        static readonly Color Ink=new Color32(11,16,18,255), Ivory=new Color32(244,242,224,255),
-            Muted=new Color32(168,181,176,255), Gold=new Color32(255,191,85,255),
-            Safe=new Color32(127,228,199,255), Alarm=new Color32(255,93,65,255);
+        static readonly Color Ink=new Color32(12,13,16,255), Ivory=new Color32(235,238,242,255),
+            Muted=new Color32(160,167,177,255), Gold=new Color32(190,199,211,255),
+            Safe=new Color32(129,203,190,255), Alarm=new Color32(255,93,65,255);
         static Color Fade(Color c,float a) { c.a=a; return c; }
 
         sealed class Instruments
@@ -66,6 +66,12 @@ namespace LastLecture
                 GUI.color=c;
                 GUI.DrawTexture(Area(x,y,w,h),Texture2D.whiteTexture);
                 GUI.color=Color.white;
+            }
+            public void ReleaseTitle()
+            {
+                if(!art.TryGetValue("Title",out var image)) return;
+                art.Remove("Title");
+                if(image) Resources.UnloadAsset(image);
             }
             public void Art(string name,float x,float y,float w,float h,Color c)
             {
@@ -134,6 +140,7 @@ namespace LastLecture
 
         void OnGUI()
         {
+            if(!Player) { DrawTitle(); return; }
             if(!View || (Playing && Event.current.type!=EventType.Repaint)) return;
             if(ui==null) ui=new Instruments();
             ui.Layout();
@@ -141,7 +148,18 @@ namespace LastLecture
             var oldDepth=GUI.depth;
             GUI.depth=-5;
             GUI.color=Color.white;
-            if(Playing && tabletOpen) DrawTablet(); else if(Playing) DrawHud();
+            if(Playing && (tabletOpen || padMotion>0))
+            {
+                if(padMotion>.69f && tabletOpen)
+                {
+                    var matrix=GUI.matrix;
+                    float zoom=Mathf.SmoothStep(.53f,1,Mathf.InverseLerp(.69f,1,padMotion));
+                    GUIUtility.ScaleAroundPivot(Vector2.one*zoom,new Vector2(Screen.width*.5f,Screen.height*.5f));
+                    DrawTablet();
+                    GUI.matrix=matrix;
+                }
+            }
+            else if(Playing) DrawHud();
             else
             {
                 ui.Fill(0,0,ui.Width,ui.Height,Fade(Ink,.78f));
@@ -155,7 +173,7 @@ namespace LastLecture
         void Gauge(float center,float y,float half)
         {
             var accent=WearingCloak ? Safe : Radiation>=80 ? Alarm :
-                Color.Lerp(Gold,Alarm,Mathf.InverseLerp(30,90,Radiation));
+                Color.Lerp(new Color32(255,191,85,255),Alarm,Mathf.InverseLerp(30,90,Radiation));
             if(Event.current.type==EventType.Repaint)
                 displayedDose=Radiation<displayedDose || Radiation-displayedDose>2 || WearingCloak ?
                     Radiation : Mathf.MoveTowards(displayedDose,Radiation,Time.unscaledDeltaTime*2.7f);
@@ -275,7 +293,12 @@ namespace LastLecture
                     ui.Fill(c-126,h*.56f+36,252*(1-PoseTime),4,PoseTime>.72f?Alarm:Gold);
                 }
             }
-            if(focus || canKey)
+            if(cutting && session.Cutting==session.Self)
+            {
+                ui.Fill(c-140,h*.56f+38,280,5,Ink);
+                ui.Fill(c-140,h*.56f+38,280*Mathf.Clamp01(session.CutSeconds/LocalSession.CutTime),5,Gold);
+            }
+            else if(focus || canKey)
             {
                 float y=h*.62f;
                 ui.Fill(c-157,y,314,46,Fade(Ink,.87f));
@@ -289,10 +312,17 @@ namespace LastLecture
                 ui.Art("Ribbon",c-288,y,576,38,Fade(Ink,.9f*Mathf.Clamp01((NoticeUntil-Time.time)*3)));
                 ui.Center(Notice,c-270,y,540,37,18,Fade(Ivory,Mathf.Clamp01((NoticeUntil-Time.time)*3)));
             }
+            if(voice && (voice.Receiving || Mobile(Equipped)))
+            {
+                string radio=voice.Sending?"РАЦИЯ   •   ПЕРЕДАЧА":voice.Receiving?"РАЦИЯ   •   ПРИЁМ":
+                    session.RadioPartner(session.Self)<0?"РАЦИЯ   /   Нет второго абонента":
+                    !voice.Active?"РАЦИЯ   /   Микрофон выключен":"B   Удерживать для передачи";
+                ui.Center(radio,c-232,h-161,464,28,17,voice.Receiving || voice.Sending?Safe:Ivory,ui.Bold);
+            }
             if(Equipped!=null && !Busy && !session.Ladder.Carrying)
             {
                 string hint=Equipped=="Фонарик" ? (Charge<=0?"  /  R   БАТАРЕЙКА":Torch.enabled?"  /  F   ВЫКЛ.":"  /  F   ВКЛ.") :
-                    Equipped=="Стремянка"?"  /  Q   УСТАНОВИТЬ":Mobile(Equipped)?"   P  СБРОСИТЬ    T  ЗВОНОК":Equipped==Pad?"   T  КАМЕРЫ":"   P  СБРОСИТЬ";
+                    Equipped=="Стремянка"?"  /  E   УСТАНОВИТЬ":Mobile(Equipped)?(session.CallDelay>0?"   /   "+session.CallTime:"   Q  СБРОСИТЬ    T  ЗВОНОК"):Equipped==Pad?"   T  КАМЕРЫ":"   Q  СБРОСИТЬ";
                 ui.Center(Equipped.ToUpperInvariant()+hint,c-210,h-128,420,26,16,Ivory,ui.Bold);
             }
             for(int i=0;i<Slots.Length;i++) Slot(c-151+i*78,h-96,68,i,false);
@@ -315,9 +345,12 @@ namespace LastLecture
             ui.Fill(x,y,962,584,Fade(Ink,.97f));
             ui.Art("Grain",x,y,962,584,Fade(Ivory,.068f));
             ui.Frame(x,y,962,584,Fade(Muted,.3f));
-            ui.Fill(x,y,93,4,Gold);
+            ui.Fill(x,y,962,5,Fade(Ivory,.12f));
+            ui.Fill(x,y,93,5,Gold);
+            ui.Fill(x+24,y+131,435,428,Fade(Ivory,.024f));
             ui.Text(title,x+34,y+19,400,60,44,Ivory,ui.Bold);
             ui.Text("ПОСЛЕДНЯЯ ЛЕКЦИЯ",x+36,y+77,380,21,15,Gold,ui.Mono);
+            if(!inventory && ui.Button("В ГЛАВНОЕ МЕНЮ",x+556,y+36,212,40)) ReturnToTitle();
             if(!Won)
             {
                 if(ui.Button(key+"    ЗАКРЫТЬ",x+784,y+36,144,40)) Lock(true);
@@ -360,7 +393,8 @@ namespace LastLecture
             string info;
             switch(item)
             {
-                case First: case Second: info="P   Оставь один, со второго нажми T.\nПриманка одноразовая. Остерегайся спама."; break;
+                case First: case Second: info="B   Удерживай для связи со вторым телефоном.\nQ   Оставить как приманку. T   Позвонить.\n"+(session.CallDelay>0?"До звонка   "+session.CallTime:"Повторный звонок через 3 минуты."); break;
+                case Cutters: info="Зажми E на калитке у генераторов.\nСрезание замка занимает 4 секунды."; break;
                 case Pad: info=session.Linked?"T   Смотреть камеры. 1–3   Сменить канал.":"T   Соедини узлы. Не двигайся 30 секунд.\nВыход прервёт подключение."; break;
                 case Cloak:
                     info=HasCloak ? "Доза не растёт, пока плащ надет.\nНе изнашивается. Накопленную дозу не снимает." :
@@ -371,7 +405,7 @@ namespace LastLecture
                     ChargeBar(right+257,y+388,163,6);
                     break;
                 case "Батарейка": info="R   Установить в фонарь.\nПри полном заряде остаётся в инвентаре."; break;
-                case "Стремянка": info="Q   Поставить у жёлтой метки за корпусом Б.\nПробел у окна — подняться или спуститься."; break;
+                case "Стремянка": info="E   Поставить у жёлтой метки за корпусом Б.\nПробел у окна — подняться или спуститься."; break;
                 case "Ключ КПП": info="Открывает выход с территории.\nСначала собери 9 тетрадей и 18 страниц."; break;
                 default: info="Наведи прицел на предмет и нажми E.\nНаходка займёт первое свободное место."; break;
             }
@@ -381,14 +415,14 @@ namespace LastLecture
                 var action=item==Cloak ? (WearingCloak?"СНЯТЬ ПЛАЩ":"НАДЕТЬ ПЛАЩ") :
                     inspected==Selected?"УБРАТЬ ИЗ РУК":"ВЗЯТЬ В РУКИ";
                 if(ui.Button("E     "+action,right,y+497,238,50,true)) UseInspected();
-                if(ui.Button("P    СБРОСИТЬ",right+247,y+497,174,50)) Discard(inspected);
+                if(ui.Button("Q    СБРОСИТЬ",right+247,y+497,174,50)) Discard(inspected);
             }
             else ui.Text("1–4   Выбор слота",right,y+500,410,40,17,Ivory,ui.Mono);
         }
 
-        static readonly string[] Controls={"WASD","SHIFT","CTRL","SPACE","E","1–4","TAB","C","F  /  R","Q","P  T  G  V"};
-        static readonly string[] Functions={"Движение","Тихий шаг","Присесть  /  подсадить у окна","Прыжок  /  перелезть  /  контакт","Действие · удерживать для ключа",
-            "Взять или убрать предмет","Инвентарь","Надеть или снять плащ","Фонарь  /  батарейка","Поставить стремянку","Сброс  /  связь  /  шум  /  микрофон"};
+        static readonly string[] Controls={"WASD","SHIFT","CTRL","SPACE","E","1–4","TAB","C","F  /  R","Q","T  G  V"};
+        static readonly string[] Functions={"Движение","Тихий шаг","Присесть  /  подсадить у окна","Прыжок  /  перелезть  /  контакт","Действие  /  поставить лестницу",
+            "Взять или убрать предмет","Инвентарь","Надеть или снять плащ","Фонарь  /  батарейка","Сбросить предмет","Связь  /  шум  /  микрофон"};
 
         void DrawPause(float x,float y)
         {
@@ -401,8 +435,10 @@ namespace LastLecture
                 return;
             }
             float left=x+36,right=x+506;
-            ui.Text("УПРАВЛЕНИЕ",left,y+140,340,26,17,Gold,ui.Bold);
-            for(int i=0;i<Controls.Length;i++)
+            if(ui.Button("УПРАВЛЕНИЕ",left,y+135,193,35,!options)) options=false;
+            if(ui.Button("НАСТРОЙКИ",left+202,y+135,207,35,options)) options=true;
+            if(options) DrawOptions(left,y+196);
+            else for(int i=0;i<Controls.Length;i++)
             {
                 float line=y+182+i*32;
                 ui.Text(Controls[i],left,line,104,28,16,Ivory,ui.Mono);
@@ -423,7 +459,17 @@ namespace LastLecture
                 if(ui.Button("СОЗДАТЬ ИГРУ",right,y+320,204,44)) session.Host();
                 if(ui.Button("ПОДКЛЮЧИТЬСЯ",right+216,y+320,204,44)) session.Join(address);
             }
-            else if(ui.Button("ОТКЛЮЧИТЬСЯ",right,y+246,420,44)) session.Stop();
+            else
+            {
+                if(session.InRoom && networks!=null)
+                {
+                    string code=session.Hosting?session.Code(networks[network]):session.JoinedCode;
+                    ui.Text(code,right,y+222,218,49,26,Ivory,ui.Mono);
+                    if(ui.Button(Time.unscaledTime<copiedUntil?"ГОТОВО":"КОПИРОВАТЬ КОД",right+220,y+224,200,43))
+                    { GUIUtility.systemCopyBuffer=code; copiedUntil=Time.unscaledTime+1.6f; }
+                }
+                if(ui.Button("ОТКЛЮЧИТЬСЯ",right,y+306,420,44)) session.Stop();
+            }
             if(ui.Button("ПРОДОЛЖИТЬ",right,y+496,420,50,true)) Lock(true);
         }
     }

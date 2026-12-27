@@ -38,13 +38,19 @@ namespace LastLecture
             var go=new GameObject(isGuard?"Охранник":"Преподаватель "+index);
             go.transform.position=position+Vector3.up*.08f;
             var p=go.AddComponent<CampusPatrol>(); p.home=position; p.guard=isGuard;
-            if(index==1 || index==2 || index==6) p.axis=Vector3.forward;
+            if(index==1 || index==2) p.axis=Vector3.forward;
             go.transform.rotation=Quaternion.LookRotation(p.axis);
             p.body=go.AddComponent<CharacterController>(); p.body.height=1.9f;
             p.body.center=Vector3.up*.95f; p.body.radius=.3f;
+            p.body.stepOffset=.36f;
+            foreach(var other in all) if(other) Physics.IgnoreCollision(other.body,p.body);
             p.MakeModel(isGuard,index); all.Add(p);
             if(isGuard && !Guard) Guard=p;
             else if(isGuard && p.keyModel) p.keyModel.SetActive(false);
+        }
+        internal static void AllowPassage(CharacterController player)
+        {
+            foreach(var p in all) if(p && p.body.enabled) Physics.IgnoreCollision(player,p.body);
         }
         void Part(PrimitiveType type, Vector3 pos, Vector3 scale, Color color)
         {
@@ -184,6 +190,35 @@ namespace LastLecture
             return true;
         }
         readonly PatrolRoute route=new PatrolRoute();
+        readonly PatrolStairs stairs=new PatrolStairs();
+        readonly Dictionary<int,Vector3> witnessed=new Dictionary<int,Vector3>();
+
+        internal bool Locate(int who,StudentPose pose,float progress,ref Vector3 feet)
+        {
+            bool desk=pose==StudentPose.UnderDesk;
+            bool entering=pose==StudentPose.Enter || desk;
+            if(!entering && pose!=StudentPose.Hidden) witnessed.Remove(who);
+            else if(witnessed.TryGetValue(who,out var entrance))
+            {
+                if((entrance-feet).sqrMagnitude<8) { feet=entrance; return true; }
+                witnessed.Remove(who);
+            }
+            if(pose==StudentPose.Hidden) return false;
+            bool low=pose==StudentPose.Duck || pose==StudentPose.Brace;
+            if(entering && progress<.7f)
+            {
+                float eye=desk?Mathf.Lerp(1.48f,.33f,Mathf.SmoothStep(0,1,progress/.45f)):1.45f-progress*.65f;
+                if(CanSee(feet+Vector3.up*eye) || CanSee(feet+Vector3.up*(eye*.7f)))
+                { witnessed[who]=feet; return true; }
+            }
+            if(desk)
+            {
+                if((feet-transform.position).sqrMagnitude>16 || !CanSee(feet+Vector3.up*.29f)) return false;
+                witnessed[who]=feet;
+                return true;
+            }
+            return !entering && (CanSee(feet+Vector3.up*(low?.78f:1.15f)) || CanSee(feet+Vector3.up*(low?.52f:1.52f)));
+        }
         HingedDoor pushing;
         float pressure,waitForSwing,scan,attention;
         Quaternion facing;
@@ -254,36 +289,36 @@ namespace LastLecture
             }
             if(!game || !game.Player || game.Won || game.Session.IsClient ||
                 (!game.Session.Multiplayer && Cursor.lockState!=CursorLockMode.Locked)) return;
+            Pursue(game,Time.deltaTime);
+        }
+        internal void Pursue(CampusGame game,float dt)
+        {
             float best=float.PositiveInfinity;
             int id=-1;
-            bool exposed=false;
             Vector3 player=default;
-            void Observe(Vector3 feet,int who,StudentPose pose)
+            void Observe(Vector3 feet,int who,StudentPose pose,float progress)
             {
+                if(!Locate(who,pose,progress,ref feet)) return;
                 float dist=(feet-transform.position).sqrMagnitude;
-                if(dist>=best || pose==StudentPose.Hidden) return;
-                bool low=pose==StudentPose.Duck || pose==StudentPose.Brace;
-                if(pose==StudentPose.UnderDesk)
-                {
-                    if(dist>16 || !CanSee(feet+Vector3.up*.29f)) return;
-                }
-                else if(!CanSee(feet+Vector3.up*(low?.78f:1.15f)) && !CanSee(feet+Vector3.up*(low?.52f:1.52f))) return;
-                best=dist; id=who; player=feet; exposed=pose==StudentPose.UnderDesk;
+                if(dist>=best) return;
+                best=dist; id=who; player=feet;
             }
-            Observe(game.Player.position,game.Session.Self,game.Pose);
+            Observe(game.Player.position,game.Session.Self,game.Pose,game.PoseTime);
             foreach(var remote in game.Session.Students)
-                if(remote) Observe(remote.Feet,remote.Id,remote.Pose);
+                if(remote) Observe(remote.Feet,remote.Id,remote.Pose,remote.Progress);
             if(id>=0) { chasing=true; lost=scan=attention=0; destination=player; }
             else if(chasing)
             {
-                lost+=Time.deltaTime;
+                lost+=dt;
                 if(lost>2.5f) { chasing=false; investigateUntil=Time.time+5; }
             }
-            if(id>=0 && (exposed || Vector3.Distance(transform.position,player)<(guard?1.58f:1.25f)))
+            if(id>=0 && Vector3.Distance(transform.position,player)<(guard?1.58f:1.25f) &&
+                (!witnessed.ContainsKey(id) || !Physics.Linecast(transform.position+Vector3.up,player+Vector3.up)))
             {
+                witnessed.Remove(id);
                 game.Session.Catch(id); chasing=false; investigateUntil=0; return;
             }
-            Navigate(game,Time.deltaTime);
+            Navigate(game,dt);
         }
         internal void Navigate(CampusGame game,float dt)
         {
@@ -302,8 +337,22 @@ namespace LastLecture
                     return;
                 }
             }
+            stairs.Choose(transform.position,target);
+            if(stairs.Active)
+            {
+                Vector3 exit=stairs.Exit;
+                target=stairs.Next(transform.position);
+                if(!stairs.Active)
+                {
+                    if(!chasing && searching && Mathf.Abs(destination.y-exit.y)>.65f) destination=exit;
+                    route.Invalidate();
+                    return;
+                }
+                if(searching) investigateUntil=Mathf.Max(investigateUntil,Time.time+4);
+            }
             Vector3 d=target-transform.position; d.y=0;
-            Vector3 next=route.Next(transform.position,target,out var door);
+            HingedDoor door=null;
+            Vector3 next=stairs.OnSteps?target:route.Next(transform.position,target,out door);
             if(pushing!=door) { pushing=door; pressure=0; }
             Vector3 step=next-transform.position; step.y=0;
             if(door)
@@ -320,7 +369,15 @@ namespace LastLecture
                 }
                 return;
             }
-            if(d.sqrMagnitude<.25f || step.sqrMagnitude<.001f)
+            if(stairs.OnSteps)
+            {
+                if(step.sqrMagnitude>.0001f)
+                    transform.rotation=Quaternion.RotateTowards(transform.rotation,Quaternion.LookRotation(step),dt*320);
+                body.Move(Vector3.ClampMagnitude(step,dt*(chasing?3.15f:2.25f))-Vector3.up*(dt*4));
+                Stride(dt);
+                return;
+            }
+            if((!stairs.Active && d.sqrMagnitude<.25f) || step.sqrMagnitude<.001f)
             {
                 if(searching && !chasing)
                 {

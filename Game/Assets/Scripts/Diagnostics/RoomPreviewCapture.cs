@@ -30,13 +30,13 @@ namespace LastLecture
             game.Torch.enabled=false; game.View.GetComponent<HeldItems>().Show(null);
             game.enabled=false;
             var positions=new[]{new Vector3(0,2,128),new Vector3(15,2,106),
-                new Vector3(0,1.9f,95),new Vector3(-7.5f,2.05f,86.25f),
-                new Vector3(0,2.02f,84.2f),new Vector3(0,4.98f,84.2f),new Vector3(0,8.38f,84.2f),
-                new Vector3(0,11.78f,84.2f),new Vector3(7,2.02f,80)};
-            var targets=new[]{new Vector3(0,7,87),new Vector3(0,5,87),
-                new Vector3(0,2.2f,87),new Vector3(-7.5f,2,85.25f),
-                new Vector3(0,2.2f,68.5f),new Vector3(0,5.2f,68.5f),new Vector3(0,8.6f,68.5f),
-                new Vector3(0,11.8f,68.5f),new Vector3(13.6f,1.9f,79.7f)};
+                new Vector3(0,1.9f,88),new Vector3(-5.4f,1.67f,79.25f),
+                new Vector3(0,1.63f,77.2f),new Vector3(0,4.98f,69.65f),new Vector3(0,8.38f,69.65f),
+                new Vector3(0,11.78f,69.65f),new Vector3(7,1.66f,71.8f)};
+            var targets=new[]{new Vector3(0,7,80),new Vector3(0,5,80),
+                new Vector3(0,2.2f,80),new Vector3(-5.4f,1.7f,78.25f),
+                new Vector3(0,1.76f,65.6f),new Vector3(0,5.2f,60),new Vector3(0,8.6f,60),
+                new Vector3(0,11.8f,60),new Vector3(10.3f,1.6f,67.5f)};
             string[] names={"square","facade","entrance","vestibule","lobby","stairs-2","stairs-3","floor-4","gallery"};
             for(int i=0;i<positions.Length;i++)
             {
@@ -58,20 +58,26 @@ namespace LastLecture
             if(locked!=2 || inward!=2 || outward!=2) Debug.LogError("Vestibule door test failed");
             Physics.SyncTransforms();
             for(int f=0;f<3;f++)
+            {
+                float start=f*CampusLayout.StoreyHeight;
+                float mid=CampusLayout.Landing(f);
+                for(int i=0;i<CampusLayout.MainSteps;i++)
+                {
+                    float top=start+(mid-start)*(i+1)/CampusLayout.MainSteps;
+                    float z=CampusLayout.StairStart-(i+.5f)*CampusLayout.MainTread;
+                    if(!Physics.Raycast(new Vector3(0,top+.08f,z),Vector3.down,.2f))
+                        Debug.LogError("Central stair tread missing");
+                }
                 for(int i=0;i<10;i++)
                 {
-                    float start=f==0?.44f:f*CampusLayout.StoreyHeight;
-                    float mid=(start+(f+1)*CampusLayout.StoreyHeight)/2;
-                    float top=start+(mid-start)*(i+1)/10;
-                    if(!Physics.Raycast(new Vector3(0,top+.08f,75-(i+.5f)*.52f),Vector3.down,.2f))
-                        Debug.LogError("Central stair tread missing");
                     float end=(f+1)*CampusLayout.StoreyHeight;
                     float sideTop=mid+(end-mid)*(i+1)/10;
                     foreach(int s in new[]{-1,1})
-                        if(!Physics.Raycast(new Vector3(s*(2.1f+(i+.5f)*.84f),sideTop+.08f,68.5f),Vector3.down,.2f))
+                        if(!Physics.Raycast(new Vector3(s*(2.1f+(i+.5f)*.57f),sideTop+.08f,CampusLayout.StairTurn),Vector3.down,.2f))
                             Debug.LogError("Side stair tread missing");
                 }
-            if(Physics.Raycast(new Vector3(0,2.1f,84.2f),Vector3.back,8.9f))
+            }
+            if(Physics.Raycast(new Vector3(0,1.65f,77.2f),Vector3.back,11.4f))
                 Debug.LogError("Lobby approach blocked");
             Debug.Log("Main campus previews saved.");
             Application.Quit();

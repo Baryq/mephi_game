@@ -5,7 +5,7 @@ namespace LastLecture
     public static partial class CampusWorld
     {
         public static bool InBuildingB(Vector3 p) =>
-            p.x>=CampusLayout.WingEdge && p.x<=110 && p.z>=0 && p.z<=94 && p.y<14;
+            p.x<=-CampusLayout.WingEdge && p.x>=-110 && p.z>=0 && p.z<=94 && p.y<14;
     }
 
     public sealed partial class CampusGame
@@ -14,20 +14,18 @@ namespace LastLecture
         WorldAction generator;
         internal int PowerCycle { get; private set; }
         const float Lockout=60;
-        readonly float[] lockouts=new float[2];
-        internal string PowerSnapshot => "W|"+PowerCycle+"|"+(Power?1:0)+"|"+
-            Mathf.CeilToInt(lockouts[0]*1000)+"|"+Mathf.CeilToInt(lockouts[1]*1000);
-        internal float BlockedFor(WorldAction unit) => lockouts[CampusWorld.Generators.IndexOf(unit)];
+        float lockout;
+        internal string PowerSnapshot => "W|"+PowerCycle+"|"+(Power?1:0)+"|"+Mathf.CeilToInt(lockout*1000);
+        internal float BlockedFor(WorldAction unit) => lockout;
         internal string GeneratorPrompt(WorldAction unit)
         {
             if(Power) return "Генератор работает";
             int seconds=Mathf.CeilToInt(BlockedFor(unit));
             return seconds>0 ? $"Блокировка {unit.Id}  ·  {seconds/60}:{seconds%60:00}" : "Запустить генератор "+unit.Id;
         }
-        internal void ApplyPowerSnapshot(int cycle,bool on,int first,int second)
+        internal void ApplyPowerSnapshot(int cycle,bool on,int milliseconds)
         {
-            lockouts[0]=Mathf.Clamp(first*.001f,0,Lockout);
-            lockouts[1]=Mathf.Clamp(second*.001f,0,Lockout);
+            lockout=Mathf.Clamp(milliseconds*.001f,0,Lockout);
             if(PowerCycle!=cycle || Power!=on) SetPowerState(on,cycle);
             if(repairing && (on || BlockedFor(generator)>0))
             {
@@ -39,7 +37,7 @@ namespace LastLecture
         {
             if(session.IsClient || Power || BlockedFor(unit)>0) return;
             if(success) { RestorePower(); return; }
-            lockouts[CampusWorld.Generators.IndexOf(unit)]=Lockout;
+            lockout=Lockout;
             if(repairing && generator==unit) { StopRepair(); Message(GeneratorPrompt(unit)); }
             CampusPatrol.Distraction(unit.transform.position);
             session.SyncPower();
@@ -54,6 +52,7 @@ namespace LastLecture
 
         internal void StartRepair(WorldAction target)
         {
+            if(!session.Unlocked || !CampusWorld.InsideFence(Player.position)) { Message("Сначала войди за ограду"); return; }
             if(Power || BlockedFor(target)>0) { Message(GeneratorPrompt(target)); return; }
             if(Busy || session.Ladder.Carrying || session.Ladder.Waiting) return;
             generator=target;
@@ -116,7 +115,7 @@ namespace LastLecture
         internal void AdvancePower(float dt)
         {
             if(Visiting || Won) return;
-            for(int i=0;i<lockouts.Length;i++) lockouts[i]=Mathf.Max(0,lockouts[i]-dt);
+            lockout=Mathf.Max(0,lockout-dt);
             if(!Power || session.IsClient) return;
             remaining-=dt;
             if(remaining>0) return;

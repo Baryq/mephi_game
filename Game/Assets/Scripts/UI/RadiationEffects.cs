@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace LastLecture
 {
@@ -58,7 +58,7 @@ namespace LastLecture
             lastStage=stage;
             if(stage>=3 && Time.time>=nextBeat)
             {
-                audioSource.PlayOneShot(heartbeat,Mathf.Lerp(.3f,.85f,(stage-3)/2f));
+                audioSource.PlayOneShot(heartbeat,CampusGame.EffectLevel*Mathf.Lerp(.3f,.85f,(stage-3)/2f));
                 nextBeat=Time.time+Mathf.Lerp(1.15f,.48f,(stage-3)/2f);
             }
             if(stage<3) nextBeat=0;

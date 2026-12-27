@@ -6,7 +6,7 @@ using UnityEngine;
 namespace LastLecture
 {
     // One coordinate system in metres for the builder, the floor guide and the room export.
-    // X runs from A to B. Z runs from building 50 towards the square.
+    // X increases towards А. Plans are drawn with -X to the right. Z runs from building 50 towards the square.
     public struct RoomPlan
     {
         public string Number, Kind;
@@ -14,7 +14,13 @@ namespace LastLecture
         public float Width, Depth, Rotation;
         public float ClearWidth => Width - .28f;
         public float ClearDepth => Depth - .21f;
-        public Vector3 Entrance => Center - Quaternion.Euler(0, Rotation, 0) * Vector3.forward * (Depth/2);
+        public bool IsSpurHall => Number=="А-100" || Number=="Б-100";
+        public float Height => IsSpurHall ? 6f : Kind=="tiered" ? 4.65f :
+            Kind=="library" && Center.y<CampusLayout.StoreyHeight ?
+                CampusLayout.Landing(1)-CampusLayout.Landing(0)-.2f : 3.2f;
+        public float DoorOffset => Kind=="tiered" ? Width/2-1.52f : 0;
+        public Vector3 Entrance => Center + Quaternion.Euler(0,Rotation,0)*
+            new Vector3(DoorOffset,IsSpurHall?CampusLayout.SpurLevel:0,-Depth/2);
     }
 
     public struct FacilityPlan
@@ -29,15 +35,26 @@ namespace LastLecture
     {
         public string Number;
         public string Kind;
-        public float Width, Length, Height;
+        public float Width, Length, Height, DoorOffset;
         public float Area => Width * Length;
     }
 
     public static class CampusLayout
     {
         public const int FloorCount = 4;
+        public const int SpurSteps=6;
+        public const float SpurLevel=-SpurSteps*.16f, SpurDoorX=6.15f, SpurAisleX=8.04f;
+        public static readonly Vector3 PowerYard=new Vector3(60,0,50);
+        public static float Landing(int floor) => floor==0 ? 2.12f : (floor+.5f)*StoreyHeight;
+        public static int Wing(int side) => side>0 ? 1 : 2;
         public const float HorizontalScale = 3f; // legacy square and pickup positions only
         public const float StoreyHeight = 3.4f, MainAxis = 69, WingAxis = 99, DiningAxis = 6;
+        // The same axes drive the floors, player checks and patrol routes.
+        public const float StairStart=65.6f, StairTurn=57.3f, StairExit=9.1f;
+        public const float StairBack=56, StairFront=58.6f, FlightEdge=7.8f, CoreEdge=10.4f;
+        public const int MainSteps=12;
+        public const float MainTread=(StairStart-StairFront)/MainSteps;
+        public const float LowerLevel=-.64f, LowerTurn=-1.92f, YardDoorZ=56.95f;
         public const float WingEdge = 88, MainEnd = 72, HallEdge = 13.8f;
         static readonly string[] Names = { "Г", "А", "Б", "50" };
         public static string Prefix(int building) => Names[building];
@@ -55,8 +72,8 @@ namespace LastLecture
             void Add(string id, float x, float z, float w, float d, float yaw, string kind="classroom")
             {
                 if (id.StartsWith("?")) { kind="restroom"; id="WC-"+(level+1)+id.Substring(1); }
-                rooms.Add(new RoomPlan { Number=prefix+id, Kind=kind, Center=new Vector3(x,y,z),
-                    Width=w, Depth=d, Rotation=yaw });
+                rooms.Add(new RoomPlan { Number=prefix+id, Kind=kind, Center=new Vector3(-x,y,z),
+                    Width=w, Depth=d, Rotation=-yaw });
             }
             void Row(int side, float from, float to, string bays)
             {
@@ -70,7 +87,8 @@ namespace LastLecture
                 {
                     float w=(to-from)*Weight(cell)/sum;
                     string id=cell.Split('*')[0];
-                    if(building==0) Add(id,p+w/2,MainAxis+side*6.25f,w,9.5f,side>0?0:180);
+                    if(building==0) Add(id,p+w/2,MainAxis+side*6.25f,w,9.5f,side>0?0:180,
+                        level==3 && side>0?"tiered":"classroom");
                     else Add(id,(building==1?-WingAxis:WingAxis)+side*6.25f,p+w/2,w,9.5f,side*90);
                     p+=w;
                 }
@@ -84,40 +102,44 @@ namespace LastLecture
                 {
                     case 0:
                         Row(-1,-72,-41.5f,"?А*2 101 103 105 107");
-                        Row(-1,-38.5f,-HallEdge,"109 111 113 115*2");
+                        Row(-1,-38.5f,-HallEdge,"109а 109 111 113 115*2");
                         Row(-1,HallEdge,38.5f,"117 119 121 123*2 123б");
                         Row(-1,41.5f,72,"125 127 129*2 ?Б*2");
-                        Row(1,-66,-HallEdge,"102*2 104*2 106*2 108 110*2 112 114 116 118");
+                        Row(1,-66,-HallEdge,"102*2 104*2 106*2 108 110*2 114 116 118");
                         Row(1,HallEdge,66,"120*2 126*3 128*2 130*2 131 132*2");
                         foreach(int s in new[]{-1,1})
                             rooms.Add(new RoomPlan {Number=(s<0?"А":"Б")+"-100",Kind="lecture",
-                                Center=new Vector3(s*40,0,33),Rotation=180,Width=18,Depth=18});
+                                Center=new Vector3(-s*40,0,33),Rotation=180,Width=18,Depth=18});
                         break;
                     case 1:
-                        Row(-1,-72,-HallEdge,"?А*2 201*2 203 205*3 207*3 209 211 213*2");
-                        Row(-1,HallEdge,72,"217*2 219 221 223 223а 225 227а*2 227 229 231а 231 ?Б*2");
-                        Row(1,-66,-HallEdge,"202*2 204*2 206*2 208 210*5 218*2");
-                        Row(1,HallEdge,66,"222*2 224*3 226*2 228 230*2 232а 232 234*2");
-                        Add("220",0,83,8,7.8f,0);
+                        Row(-1,-72,-CoreEdge,"?А*2 201*2 203 205*3 207*3 209 211 213*2");
+                        Row(-1,CoreEdge,72,"217*2 219 221 223 223а 225 227а*2 227 229 231а 231 ?Б*2");
+                        Row(1,-66,-7,"202*2 204*2 206*2 208 210*4 218*2");
+                        Row(1,7,66,"222*2 224*3 226*2 228 230*2 223в 232 234*2");
+                        Row(1,-7,7,"220");
                         break;
                     case 2:
-                        Row(-1,-72,-HallEdge,"?А*2 301а 301 303 305*2 307а 307 309 311 313*2 315*2");
-                        Row(-1,HallEdge,72,"317 319 321*2 323 325*2 325а*2 327 331*3 ?Б*2");
-                        Row(1,-66,-HallEdge,"302*2 304*2 306*2 308 310*2 312*2 314*2");
-                        Row(1,HallEdge,66,"320*3 322*2 324 326а 326б 328*2 330*2");
-                        Add("316",0,83,8,7.8f,0);
+                        Row(-1,-72,-CoreEdge,"?А*2 301*3 305*2 307*2 309*2 313*2 315*2");
+                        Row(-1,CoreEdge,72,"317 319 321*3 325*2 327*3 331*3 ?Б*2");
+                        Row(1,-66,-HallEdge,"302 304 306 310 312 314");
+                        Row(1,HallEdge,66,"320*3 322*2 324*3 328*2 330*2");
+                        Row(1,-HallEdge,HallEdge,"316");
                         break;
                     case 3:
                         Row(1,-66,-HallEdge,"401*3 402*4 403*5");
                         Row(1,HallEdge,66,"406*4 407*4 408*3");
-                        Add("404",-4,83,8,7.8f,0);
-                        Add("405",4,83,8,7.8f,0);
-                        Row(-1,-72,-66,"?А");
-                        Row(-1,66,72,"?Б");
+                        // The two central rooms take up the full frontage above the vestibule.
+                        Row(1,-HallEdge,HallEdge,"404*15.8 405*11.8");
+                        // Photo 58: the window gallery reaches both end stairwells.
                         break;
                 }
-                Add(new[]{"Актовый зал","Читальный зал","Библиотека","Конференц-зал"}[level],
-                    0,38,19,30,180,level==1||level==2?"library":"lecture");
+                // Doors open on the split stair landings, not the classroom slabs.
+                if(level>0)
+                {
+                    y=Landing(level-1);
+                    Add(new[]{"","Читальный зал","Библиотека","Конференц-зал"}[level],
+                        0,38,19,30,180,level<3?"library":"lecture");
+                }
                 return rooms;
             }
 
@@ -129,30 +151,30 @@ namespace LastLecture
             if(a)
             {
                 Row(outer,0,level==1?84:EndOfCorridor(level),new[]{
-                    "123*2 123а 121 119*2 119а*2 117 106*2 115 113 111а*2 111 109 107ст*2 107 105 103 101",
-                    "223*2 219 217 215 213 211*2 209ст*2 209*2 207*2 205*2 205ст*2 201*2 203*2",
-                    "313 309*2 307*5 305 305ст*2 303 301*5 301а",
-                    "419 417*2 411*2 409*3 407 405*2 403*4 403а*2 401"}[level]);
+                    "123 121 119 117 106 115 111 109 107 103",
+                    "223 217 213 211 209 207 205 201 203",
+                    "309*3 307*4 305*2 303*2 301*5",
+                    "417*3 411*2 409*3 405*3 403*4 401*3"}[level]);
                 Row(inner,8,60,new[]{
-                    "130 128 126 124*2 122*2 122а 120 118*2 116*2 114 ?",
-                    "226*3 224 224а 222а 222 220*2 218*2 216 214 ?",
-                    "320 318 316*5 314 312*5 310 ?",
-                    "416 414 412*5 410 408*5 406 ?"}[level]);
-                if(level<2) Row(inner,72,level==1?84:87,level==0?"112 110 108*2 104":"208 206 206а 206б");
+                    "130*2 126*3 122*3 118*3 116*3 ?",
+                    "226*3 224*2 222*2 220*2 218*2 214*2 ?",
+                    "320*3 316*5 314*2 312*5 ?",
+                    "416*3 412*5 410*2 408*5 ?"}[level]);
+                if(level<2) Row(inner,72,level==1?84:87,level==0?"112 108":"208 206");
             }
             else
             {
                 Row(outer,0,EndOfCorridor(level),new[]{
-                    "128 124*3 122 120 118*2 116 114а*2 114 112 110*2 108*2 106а*2 106 104*3",
-                    "222 220 218*2 216*2 214*2 212ст*2 212*2 210*2 208*2 205а 204*3",
-                    "322 320*2 318*2 316*4 314а*2 314 312 310 308 306*2",
-                    "415*2 414*2 414а 412 410*2 408г*2 408а 408 406а 406*2 404 402"}[level]);
+                    "128 124 120 118 114 110 108 106 104",
+                    "222 218 216 214 212 210 208 205а 204",
+                    "322*3 318*2 316*4 314*3 310*2 306*3",
+                    "415 414 410 408г 408 406 402"}[level]);
                 Row(inner,8,60,new[]{
-                    "115*2 113а 113 111*2 109*5 107 ?",
-                    "221*2 219*2 217*2 215*2 213*2 211 209 ?",
-                    "319*3 317*4 315 313 311 309 307*2 305 ?",
-                    "417*2 413а 413*3 409б 409а 407в*2 407б 407а 407 405 ?"}[level]);
-                if(level<2) Row(inner,72,87,level==0?"105а*2 105 103*2 101":"203 201*3");
+                    "115*2 113*2 111*2 109*5 107*2 ?",
+                    "221*2 219*2 217*2 215*2 213*2 209*2 ?",
+                    "319*3 317*4 315*2 311*2 307*3 ?",
+                    "417*3 413*3 409а*2 407*3 405*2 ?"}[level]);
+                if(level<2) Row(inner,72,87,level==0?"105 103":"203 201");
             }
             if(level<2)
             {
@@ -182,7 +204,7 @@ namespace LastLecture
             {
                 float depth=side<0 ? 13 : 7;
                 plans.Add(new FacilityPlan { Number=number,Label=label,Kind=kind,Floor=floor,Page=page,
-                    Center=new Vector3((x0+x1)/2,floor*StoreyHeight,DiningAxis+side*(2+depth/2)),
+                    Center=new Vector3(-(x0+x1)/2,floor*StoreyHeight,DiningAxis+side*(2+depth/2)),
                     Width=x1-x0,Length=depth,Rotation=side==1?0:180 });
             }
             Add("50-101","Столовая 1","dining",0,0,44,-1,0);

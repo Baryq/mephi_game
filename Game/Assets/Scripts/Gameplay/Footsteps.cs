@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace LastLecture
 {
@@ -37,7 +37,7 @@ namespace LastLecture
         {
             left=!left;
             source.pitch=(left?.95f:1.04f)+Random.Range(-.025f,.025f);
-            source.PlayOneShot(clip,.60f);
+            source.PlayOneShot(clip,.60f*CampusGame.EffectLevel);
         }
     }
 
