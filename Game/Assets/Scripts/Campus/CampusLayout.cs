@@ -18,7 +18,7 @@ namespace LastLecture
         public float Height => IsSpurHall ? 6f : Kind=="tiered" ? 4.65f :
             Kind=="library" && Center.y<CampusLayout.StoreyHeight ?
                 CampusLayout.Landing(1)-CampusLayout.Landing(0)-.2f : 3.2f;
-        public float DoorOffset => Kind=="tiered" ? Width/2-1.52f : 0;
+        public float DoorOffset => Number=="А-223" ? Center.z-CampusLayout.ALandingDoorZ : Kind=="tiered" ? Width/2-1.52f : 0;
         public Vector3 Entrance => Center + Quaternion.Euler(0,Rotation,0)*
             new Vector3(DoorOffset,IsSpurHall?CampusLayout.SpurLevel:0,-Depth/2);
     }
@@ -29,6 +29,23 @@ namespace LastLecture
         public Vector3 Center;
         public float Width, Length, Rotation;
         public int Floor, Page;
+        public float[] Entrances
+        {
+            get
+            {
+                if(Kind=="office" || Kind=="dining")
+                {
+                    var offsets=new float[8];
+                    for(int i=0;i<8;i++)
+                    {
+                        int pane=i%4;
+                        offsets[i]=(i<4?-7.5f:7.5f)+(pane<2?pane-2:pane-1)*1.04f;
+                    }
+                    return offsets;
+                }
+                return Number=="50-203"?new[]{-4f}:Number=="50-205"?new[]{-3f,2.81f}:new[]{0f};
+            }
+        }
     }
 
     public sealed class CampusRoom : MonoBehaviour
@@ -42,6 +59,7 @@ namespace LastLecture
     public static class CampusLayout
     {
         public const int FloorCount = 4;
+        public const float SpurCenter=36.2f, SpurBack=SpurCenter+9, SpurTop=SpurBack+3;
         public const int SpurSteps=6;
         public const float SpurLevel=-SpurSteps*.16f, SpurDoorX=6.15f, SpurAisleX=8.04f;
         // Indoor plans retain their first-floor datum, including split landings.
@@ -52,25 +70,64 @@ namespace LastLecture
         public const float HorizontalScale = 3f; // legacy square and pickup positions only
         public const float StoreyHeight = 3.4f, MainAxis = 69, WingAxis = 99, DiningAxis = 6;
         // The same axes drive the floors, player checks and patrol routes.
-        public const float StairStart=65.6f, StairTurn=57.3f, StairExit=9.1f;
-        public const float StairBack=56, StairFront=58.6f, FlightEdge=7.8f, CoreEdge=10.4f;
-        public const int MainSteps=12;
-        public const float MainTread=(StairStart-StairFront)/MainSteps;
+        public const float StairStart=65.6f, StairTurn=57.3f, StairExit=6.6f;
+        public const float StairBack=56, StairFront=58.6f, FlightEdge=7.8f, CoreEdge=FlightEdge;
+        public const int MainSteps=8, SideSteps=6, ReturnSteps=10;
+        public const float SideTread=3.3f/SideSteps, ReturnStart=60.6f, ReturnTread=(StairStart-ReturnStart)/ReturnSteps;
+        public static float FirstTurn(int f) => f*StoreyHeight+(f==0?1.16f:1.04f);
+        public static Vector3[] CentralRoute(int side,int f) => new[]{
+            new Vector3(0,f*StoreyHeight,StairStart+1),
+            new Vector3(0,FirstTurn(f),StairTurn),
+            new Vector3(side*StairExit,Landing(f),StairTurn),
+            new Vector3(side*StairExit,(f+1)*StoreyHeight,StairStart+1)};
+        public static float MainStart(int f) => f==0?62.6f:StairStart;
+        public static float MainTread(int f) => (MainStart(f)-StairFront)/MainSteps;
         public const float LowerLevel=-.64f, LowerTurn=-1.92f, YardDoorZ=56.95f;
+        public const float CampusSide=110, DiningRear=-16, GateZ=123, FrontLimit=128;
         public const float WingEdge = 88, MainEnd = 72, HallEdge = 13.8f;
         public const float EndDoorZ=2.45f, EndFlightStart=92.8f, EndFlightTurn=89.7f;
+        public static float EndStart(int side) => side<0?93.65f:EndFlightStart;
         public static Vector3[] WingEndRoute(int side,int level)
         {
             float y=level*StoreyHeight, mid=y+StoreyHeight/2;
-            float entry=side*(EndFlightStart+.6f), turn=side*(WingEdge+EndFlightTurn)/2;
+            float entry=side*(EndStart(side)+.6f), turn=side*(WingEdge+EndFlightTurn)/2;
             return new[]{new Vector3(entry,y,1),new Vector3(turn,mid,1),
                 new Vector3(turn,mid,3),new Vector3(entry,y+StoreyHeight,3)};
+        }
+        public static float JunctionDoorZ(int side) => side>0?60:63;
+        public static Vector3[] JunctionStreetRoute(int side)
+        {
+            float x=side>0?93:-91;
+            return new[]{new Vector3(side*89,Street,JunctionDoorZ(side)),new Vector3(side*89,Street,60.75f),
+                new Vector3(x,Street,60.75f),new Vector3(x,0,65.35f)};
+        }
+        public static Vector3[] JunctionStairRoute(int side,int level)
+        {
+            float y=level*StoreyHeight;
+            float lower=side>0?95:-93,upper=side>0?93:-91;
+            return new[]{new Vector3(lower,y,65.35f),new Vector3(lower,y+StoreyHeight/2,60.75f),
+                new Vector3(upper,y+StoreyHeight/2,60.75f),new Vector3(upper,y+StoreyHeight,65.35f)};
         }
         static readonly string[] Names = { "Г", "А", "Б", "50" };
         public static string Prefix(int building) => Names[building];
         public static bool MainLink(int level) => level >= 1 && level < FloorCount;
         public static bool DiningLink(int level) => level == 1;
-        public static float EndOfCorridor(int level) => level < 2 ? 87 : 73;
+        public const float BetaDoorZ=60, ALandingDoorZ=2.6f, DiningStairX=45, CanteenRear=-44;
+        // The local upper flight exits at z=1. Both wing portals lie on DiningAxis.
+        public const float FiftyOffset=DiningAxis-1, DiningDoorZ=FiftyOffset, VehicleGateZ=8+FiftyOffset;
+        public const float OfficeRear=-30, VestibuleDepth=5.4f;
+        public const float CanteenBoundary=CanteenRear+FiftyOffset, OfficeBoundary=OfficeRear+FiftyOffset;
+        public static float RearBoundary(float x) => x>26 && x<56?CanteenBoundary:x< -26 && x> -56?OfficeBoundary:DiningRear;
+        public static Vector3 Fifty(float x,float y,float z) => new Vector3(x,y,z+FiftyOffset);
+        public static bool EndFlight(int side,int level) => level<(side<0?2:3);
+        public static Vector3[] DiningRoute(int side)
+        {
+            float start=side*(DiningStairX+1), turn=side*(DiningStairX-6);
+            return new[]{Fifty(start,0,3),Fifty(turn,StoreyHeight/2,3),
+                new Vector3(turn,StoreyHeight/2,DiningAxis),new Vector3(start,StoreyHeight,DiningAxis)};
+        }
+        public static float CorridorStart(int side,int level) => side<0 && level==3 ? BetaDoorZ : 1;
+        public static float EndOfCorridor(int side,int level) => level==1 ? (side<0?70.5f:77) : level==0 ? 87 : 73;
 
         // The photos show room boundaries, not measured dimensions. Numbers run in plan
         // order. A * suffix gives the relative frontage in bays. A ? marks a WC.
@@ -119,7 +176,7 @@ namespace LastLecture
                         Row(1,HallEdge,66,"120*2 126*3 128*2 130*2 131 132*2");
                         foreach(int s in new[]{-1,1})
                             rooms.Add(new RoomPlan {Number=(s<0?"А":"Б")+"-100",Kind="lecture",
-                                Center=new Vector3(-s*40,0,33),Rotation=180,Width=18,Depth=18});
+                                Center=new Vector3(-s*40,0,SpurCenter),Rotation=180,Width=18,Depth=18});
                         break;
                     case 1:
                         Row(-1,-72,-CoreEdge,"?А*2 201*2 203 205*3 207*3 209 211 213*2");
@@ -148,11 +205,12 @@ namespace LastLecture
                 {
                     y=Landing(level-1);
                     Add(new[]{"","Читальный зал","Библиотека","Конференц-зал"}[level],
-                        0,38,19,30,180,level<3?"library":"lecture");
+                        0,36,19,30,180,level<3?"library":"lecture");
                 }
                 return rooms;
             }
 
+            if(level==0) return rooms;
             bool a=building==1;
             int inner=a?1:-1;
             int outer=-inner;
@@ -160,74 +218,85 @@ namespace LastLecture
             // for the link to 50, 60..66 for the stairs and 66..72 for the G junction.
             if(a)
             {
-                Row(outer,0,level==1?84:EndOfCorridor(level),new[]{
-                    "123 121 119 117 106 115 111 109 107 103",
-                    "223 217 213 211 209 207 205 201 203",
-                    "309*3 307*4 305*2 303*2 301*5",
-                    "417*3 411*2 409*3 405*3 403*4 401*3"}[level]);
-                Row(inner,8,60,new[]{
-                    "130*2 126*3 122*3 118*3 116*3 ?",
-                    "226*3 224*2 222*2 220*2 218*2 214*2 ?",
-                    "320*3 316*5 314*2 312*5 ?",
-                    "416*3 412*5 410*2 408*5 ?"}[level]);
-                if(level<2) Row(inner,72,level==1?84:87,level==0?"112 108":"208 206");
-            }
-            else
-            {
-                Row(outer,0,EndOfCorridor(level),new[]{
-                    "128 124 120 118 114 110 108 106 104",
-                    "222 218 216 214 212 210 208 205а 204",
-                    "322*3 318*2 316*4 314*3 310*2 306*3",
-                    "415 414 410 408г 408 406 402"}[level]);
-                Row(inner,8,60,new[]{
-                    "115*2 113*2 111*2 109*5 107*2 ?",
-                    "221*2 219*2 217*2 215*2 213*2 209*2 ?",
-                    "319*3 317*4 315*2 311*2 307*3 ?",
-                    "417*3 413*3 409а*2 407*3 405*2 ?"}[level]);
-                if(level<2) Row(inner,72,87,level==0?"105 103":"203 201");
-            }
-            if(level<2)
-            {
-                if(a && level==1)
+                // Numbering and relative bay lengths follow the three marked А plans.
+                if(level==1)
                 {
-                    foreach(int i in new[]{-1,0,1}) Add(new[]{"202б","202","202а"}[i+1],-99+i*7,90.5f,7,7,0);
+                    Row(outer,0,66,"223*2.7 219 217 215 213 211*2 209ст*2 209*2 207*2 205*2");
+                    Row(outer,66,70,"205ст");
+                    Row(inner,8,60,"226*3 224 224а 222а 222 220*2 218*2 216 ?*1.35 214");
                 }
-                else Add(level==0?"102":"202",a?-99:99,90.5f,22,7,0);
+                else if(level==2)
+                {
+                    Row(outer,0,73,"313 309*2 307*5 305 305ст*2 303 301*5 301а");
+                    Row(inner,4,60,"320 318 316*5 314 312*5 ?*1.5 300");
+                }
+                else
+                {
+                    Row(outer,0,73,"419 417*2 411*2 409*3 407 405*2 403*4 401а*2 401");
+                    Row(inner,4,60,"416 414 412*5 410 408*5 ?*1.5 406");
+                }
             }
             else
             {
-                Add(level==2?(a?"304":"302"):(a?"404":"404-зал"),a?-99:99,83.5f,22,21,0,"lecture");
+                // Б, sheets 2–4. Keep the recess opposite the bridge clear on 2.
+                if(level==1)
+                {
+                    Add("222",105.25f,2.25f,4.5f,9.5f,90,"closed");
+                    Add("220",105.25f,6.75f,4.5f,9.5f,90,"closed");
+                    Row(outer,13,66,"218 216 214 212ст 212 210 208");
+                    Row(inner,13,60,"221*2 219*2 217*2 215*2 213*2 211 ?*1.5");
+                }
+                else if(level==2)
+                {
+                    Row(outer,0,66,"322 320*2 318*2 316*4 314а*2 314 312 310 308 306*2");
+                    Row(inner,4,60,"319*3 317*4 315 313 311 309 307*2 ?*1.5");
+                }
+                else Row(outer,BetaDoorZ,66,"404 402");
+                // Small rooms facing the corridor beside the stair landing.
+                Add(new[]{"","209","305","405"}[level],96.5f,61,2,2,-90,"service");
             }
+            if(level>=2 && a)
+            {
+                Add(level==2?"304":"304 (верх)",-99,80,22,14,0);
+                if(level==2) Add("302",-99,90.5f,22,7,0,"closedRear");
+                else for(int i=-1;i<=1;i++)
+                    Add(new[]{"400-2","400-1","400-3"}[i+1],-99+i*22f/3,90.5f,22f/3,7,0,"closedRear");
+            }
+            else if(level>=2) Add(level==2?"302":"304",99,83.5f,22,21,0,"lecture");
             if(MainLink(level))
             {
                 string[] pair=(a?new[]{"","212 210","308 306","404-I 404-II"}:
                     new[]{"","205 207","301 303","401 403"})[level].Split(' ');
                 for(int i=0;i<2;i++) Add(pair[i],(a?-88:72)+4+i*8,64.5f,8,6,180,"seminar");
             }
+            if(a && level>=2)
+                for(int i=0;i<rooms.Count;i++)
+                {
+                    var r=rooms[i];
+                    if(r.Kind!="closedRear") r.Kind="closed";
+                    rooms[i]=r;
+                }
             return rooms;
         }
 
         public static List<FacilityPlan> Facilities()
         {
             var plans=new List<FacilityPlan>();
-            void Add(string number,string label,string kind,int floor,float x0,float x1,int side,int page=-1)
+            // World X runs from Б to А. The two shorter dining rooms open
+            // sideways into their lobbies, leaving the gallery wall for photographs.
+            void Add(string number,string label,string kind,float x,float z,float w,float d,float yaw,int page,int floor=1)
             {
-                float depth=side<0 ? 13 : 7;
                 plans.Add(new FacilityPlan { Number=number,Label=label,Kind=kind,Floor=floor,Page=page,
-                    Center=new Vector3(-(x0+x1)/2,floor*StoreyHeight,DiningAxis+side*(2+depth/2)),
-                    Width=x1-x0,Length=depth,Rotation=side==1?0:180 });
+                    Center=Fifty(x,floor*StoreyHeight,z), Width=w,Length=d,Rotation=yaw });
             }
-            Add("50-101","Столовая 1","dining",0,0,44,-1,0);
-            Add("50-102","Столовая 2","dining",0,-44,0,-1,1);
-            Add("50-111","Кухня 1","kitchen",0,3,33,1);
-            Add("50-110","Туалет","restroom",0,33,41,1);
-            Add("50-112","Кухня 2","kitchen",0,-41,-3,1);
-            Add("50-201","Студенческий офис","office",1,16,44,-1,2);
-            Add("50-202","Кофейня","coffee",1,25,41,1,3);
-            Add("50-210","Туалет","restroom",1,17,25,1);
-            Add("50-203","Буфет","buffet",1,0,16,-1,4);
-            Add("50-204","Столовая 3","dining",1,-44,0,-1,5);
-            Add("50-214","Кухня 3","kitchen",1,-41,17,1);
+            Add("50-101","Atomic Coffee","coffee",34.3f,3.35f,5,4.4f,-90,-1,0);
+            Add("50-WC-1","WC Ж","restroom",40,-5.75f,4,7.5f,180,-1,0);
+            Add("50-WC-2","WC М","restroom",44,-5.75f,4,7.5f,180,-1,0);
+            Add("50-201","Студенческий офис","office",-41,(OfficeRear-2)/2,30,-2-OfficeRear,180,2);
+            Add("50-202","Atomic Coffee","coffee",-53.4f,5.25f,5,5,0,3);
+            Add("50-203","Буфет","buffet",-15,-4,16,22,90,4);
+            Add("50-204","Оранжевая столовая","dining",41,(CanteenRear-2)/2,30,-2-CanteenRear,180,5);
+            Add("50-205","Буфет","buffet",15,-1,10,22,-90,-1);
             return plans;
         }
     }

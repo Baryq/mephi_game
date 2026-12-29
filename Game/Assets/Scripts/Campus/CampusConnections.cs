@@ -24,7 +24,7 @@ namespace LastLecture
             frame*=Matrix4x4.TRS(p,Yaw(yaw),Vector3.one);
             if(landing>0)
                 Box("Крыльцо",V(0,(Street-.24f)/2,landing/2),V(width,.24f-Street,landing),paving);
-            EntranceFlight(0,landing,width,.36f);
+            EntranceFlight(0,landing,width,p.z==15?.29f:.36f);
             if(flowers) foreach(int s in Both)
             {
                 float x=s*(width/2+.47f);
@@ -47,30 +47,28 @@ namespace LastLecture
             {
                 Box("Цоколь",V(x,(Street-.35f+top)/2,z),V(width,top-Street+.35f,depth),limestone);
             }
-            Base(0,3,112,24);
-            Base(0,-40,112,14);
-            Base(0,38,19,30);
+            Base(0,36,19,30,CampusLayout.Landing(0)-.18f);
             // Preserve the two recessed flights beside the vestibule.
             Base(0,71.475f,27.6f,7.95f);
             Base(0,76.85f,20.5f,2.8f);
             Base(0,82.625f,27.6f,8.75f);
             foreach(int s in Both)
             {
-                Base(s*40.5f,-21,31,24);
-                Base(s*40,33,18,18,-1.3f);
-                Base(s*40,43.5f,3,3,-1.3f);
-                Base(s*40,51.5f,3,13);
+                Base(s*44,CampusLayout.Fifty(0,0,3).z,24,10);
+                Base(s*40,CampusLayout.SpurCenter,18,18,-1.3f);
+                Base(s*40,CampusLayout.SpurBack+1.5f,3,3,CampusLayout.SpurLevel-.18f);
+                Base(s*40,(CampusLayout.SpurTop+58)/2,3,58-CampusLayout.SpurTop);
                 Base(s*39.9f,69,52.2f,22);
                 Base(s*69,65.4f,6,14.8f);
                 Base(s*10.8f,62.75f,6,9.5f);
-                Base(s*10.8f,54.45f,6,2.9f);
-                Base(s*12.35f,56.95f,2.9f,2.1f);
-                Porch(V(s*11,0,53),180,4.8f,0,false);
+                Base(s*10.8f,56.95f,6,2.1f,CampusLayout.LowerLevel-.18f);
+                Base(s*7.8f,53.5f,.2f,5,0);
                 Base(s*103.75f,47,12.5f,94);
-                Base(s*92.75f,32,9.5f,56);
+                Base(s*92.75f,s>0?31.25f:32,9.5f,s>0?54.5f:56);
                 Base(s*92.75f,80,9.5f,28);
-                Base(s*96.35f,63,2.3f,6);
-                Base((97.5f+CampusLayout.EndFlightStart)*s/2,2,97.5f-CampusLayout.EndFlightStart,4);
+                if(s>0) Base(94,65.25f,4,1.5f);
+                else Base(-91,65.25f,6,1.5f);
+                Base((97.5f+CampusLayout.EndStart(s))*s/2,2,97.5f-CampusLayout.EndStart(s),4);
             }
         }
 
@@ -102,9 +100,9 @@ namespace LastLecture
         // The end bay fits between the south facade and the gallery to building 50.
         static void WingEndStairs(int side,int f)
         {
-            const float start=CampusLayout.EndFlightStart, turn=CampusLayout.EndFlightTurn;
+            float start=CampusLayout.EndStart(side), turn=CampusLayout.EndFlightTurn;
             const int steps=10;
-            const float tread=(start-turn)/steps, rise=H/(2*steps);
+            float tread=(start-turn)/steps, rise=H/(2*steps);
             float y=f*H;
             if(f==0)
             {
@@ -114,18 +112,18 @@ namespace LastLecture
                 Box("Основание марша",V(-side,Street/2,(start-turn)/2),V(2,-Street,start-turn),stone);
                 Slab(-2,2,start-turn,start-CampusLayout.WingEdge,Street,stone);
                 Box("Цоколь фасада",V(-side*1.52f,Street/2,start-CampusLayout.WingEdge),V(.96f,-Street,.2f),limestone);
-                Box("Цоколь торца",V(-side*1.95f,Street/2,2.4f),V(.1f,-Street,4.8f),limestone);
+                Box("Цоколь торца",V(-side*1.95f,Street/2,(start-88)/2),V(.1f,-Street,start-88),limestone);
                 Lamp(V(0,1.43f,3.98f),side<0);
                 frame=save;
                 WingStreetDoor(side,CampusLayout.EndDoorZ);
             }
-            const float edge=start;
+            float edge=start;
             Box("Площадка торцевой лестницы",V(side*(97.5f+edge)/2,y-.09f,2),V(97.5f-edge,.18f,4),stone);
             Lamp(V(side*95,y+3.15f,3),side<0);
             float signX=side*95;
             Detail(V(signX,y+1.85f,3.89f),V(.92f,.84f,.06f),navy);
             Sign((f+1).ToString(),V(signX,y+1.85f,3.85f),.46f,Quaternion.identity,Color.white);
-            if(f==CampusLayout.FloorCount-1)
+            if(!CampusLayout.EndFlight(side,f))
             {
                 Box("Ограждение проёма",V(side*start,y+.53f,1),V(.1f,1.06f,2),silver);
                 Detail(V(side*start,y+1.08f,1),V(.14f,.07f,2),walnut);
@@ -154,12 +152,12 @@ namespace LastLecture
             var save=frame;
             frame=Matrix4x4.TRS(start,Yaw(yaw),Vector3.one);
             bool green=g && start.x>0;
-            var paint=g?(green?stairGreen:ivoryPaint):b?mint:wornWall;
+            var paint=g?(green?stairGreen:ivoryPaint):b?labCream:wornWall;
             var handrail=green?railGreen:walnut;
             foreach(int s in Both)
             {
                 Box("Лестничная клетка",V(s*2.94f,1.7f,depth/2),V(.12f,H,depth),paint);
-                Detail(V(s*2.85f,.63f,depth/2),V(.07f,1.26f,depth),green?mint:b?greenWall:limestone);
+                Detail(V(s*2.85f,.63f,depth/2),V(.07f,1.26f,depth),green?mint:b?ivoryPaint:limestone);
             }
             Box("Поэтажная площадка",V(0,-.09f,1.15f),V(6,.18f,2.3f),stone);
             if(f==0)
@@ -172,7 +170,7 @@ namespace LastLecture
                 // Close the dead space over the street passage. The walls meet
                 // the half-landing, with no freestanding guard or open slot.
                 Box("Стена у марша",V(1.25f,1.7f,5.08f),V(.18f,H,5.56f),paint);
-                Box("Стена за площадкой",V(-.84f,1.7f,7.86f),V(4.28f,H,.16f),paint);
+                Box("Остекление площадки",V(-.84f,1.7f,7.86f),V(4.28f,H,.04f),EntranceGlass);
                 Box("Стена боковой площадки",V(2.12f,1.7f,2.32f),V(1.76f,H,.15f),paint);
             }
             else if(f>0)
@@ -184,8 +182,6 @@ namespace LastLecture
             }
             if(f>0 && !g)
             {
-                Detail(V(0,1.85f,depth-.14f),V(4.8f,1.97f,.08f),ice);
-                Detail(V(0,1.85f,depth-.2f),V(4.61f,1.78f,.05f),windowMat);
                 for(int i=-1;i<=1;i++) Detail(V(i*1.14f,1.85f,depth-.24f),V(.07f,1.79f,.06f),ice);
                 Sill(V(0,.84f,depth-.35f),V(4.84f,.08f,.51f),ice);
             }
@@ -198,7 +194,7 @@ namespace LastLecture
                     Box("Марш вверх",V(-1.88f,top-.12f,2.3f+(i+.5f)*.36f),V(1.94f,.24f,.365f),stone);
                     Box("Обратный марш",V(.19f,1.7f+top-.12f,5.9f-(i+.5f)*.36f),V(1.94f,.24f,.365f),stone);
                     foreach(int s in Both)
-                        Detail(V(-.84f+s*.057f,.57f+(s==1?3.4f-top:top),2.3f+(i+.5f)*.36f),V(.034f,.95f,.034f),green?railGreen:b?mint:silver);
+                        Detail(V(-.84f+s*.057f,.57f+(s==1?3.4f-top:top),2.3f+(i+.5f)*.36f),V(.034f,.95f,.034f),green?railGreen:silver);
                 }
                 Rail(V(-.90f,1.04f,2.3f),V(-.90f,2.74f,5.9f),.078f,handrail);
                 Rail(V(-.78f,4.44f,2.3f),V(-.78f,2.74f,5.9f),.078f,handrail);
@@ -227,8 +223,17 @@ namespace LastLecture
             if(g) StairDetails(f,green);
             else
             {
-                Detail(V(2.11f,2.39f,.08f),V(1.05f,.83f,.11f),navy);
-                Sign((f+1).ToString(),V(2.11f,2.4f,.013f),.48f,Quaternion.identity,Color.white);
+                if(b && f>0)
+                {
+                    Detail(V(-2.81f,2.1f,1.22f),V(.06f,.76f,.86f),navy);
+                    Sign((f+1).ToString(),V(-2.77f,2.1f,1.22f),.44f,Yaw(-90),Color.white);
+                }
+                else
+                {
+                    if(f>0) Box("Стена с номером этажа",V(2.17f,1.7f,.2f),V(1.48f,H,.14f),paint);
+                    Detail(V(2.11f,2.39f,.08f),V(1.05f,.83f,.11f),navy);
+                    Sign((f+1).ToString(),V(2.11f,2.4f,.013f),.48f,Quaternion.identity,Color.white);
+                }
             }
             Lamp(V(0,3.18f,1.34f),b);
             frame=save;
@@ -263,187 +268,296 @@ namespace LastLecture
             frame=saved;
         }
 
+        // Floor 1 is two independent foyers. The rest is an empty shell:
+        // no floor, props, pickups or stair in the middle under the gallery.
+        static void DiningEntrances()
+        {
+            const float height=H-.18f-Street, mid=Street+height/2;
+            foreach(int s in Both)
+            {
+                float rear=s>0?CampusLayout.CanteenRear:CampusLayout.OfficeRear;
+                float buffet=s>0?-6:-12;
+                Box("Фасад у ворот",V(s*18,mid,8),V(28,height,.2f),BrickBand(28,height));
+                Box("Боковой фасад",V(s*56,mid,(rear-2)/2),V(.2f,height,-2-rear),BrickBand(-2-rear,height));
+                Box("Тыльный фасад",V(s*41,mid,rear),V(30,height,.2f),BrickBand(30,height));
+                Box("Стена под залом",V(s*26,mid,(rear+buffet)/2),V(.2f,height,buffet-rear),BrickBand(buffet-rear,height));
+                Box("Стена под буфетом",V(s*15,mid,buffet),V(22,height,.2f),BrickBand(22,height));
+                Box("Стена у проезда",V(s*4,mid,(buffet+4)/2),V(.2f,height,4-buffet),BrickBand(4-buffet,height));
+                Box("Стена у входа",V(s*29,mid,1),V(6,height,6),BrickBand(6,height));
+                Slab(s*44-12,s*44+12,-2,8,0,hallFloor);
+                Porch(V(s*56,0,0),s*90,5.2f,2.2f,true);
+                OutdoorDoor(V(s*56,0,CampusLayout.DiningDoorZ),s*90,"КОРПУС 50");
+                Box("Торец у входа",V(s*56,H/2,-1.75f),V(.18f,H,.5f),hallStone);
+                Box("Торец за тамбуром",V(s*56,H/2,4.75f),V(.18f,H,6.5f),hallStone);
+                Box("Перемычка 50",V(s*56,2.985f,0),V(.18f,.83f,3),hallStone);
+                const float end=56-CampusLayout.VestibuleDepth;
+                float windows=end-(s<0?CloakWidth:0);
+                float inner=s<0?36:32;
+                WindowBand(CampusLayout.Fifty(s*(inner+windows)/2,0,8),0,windows-inner,H,.73f,2.84f);
+                if(s<0) Box("Фасад за торцом",V(-34,H/2,8),V(4,H,.2f),BrickBand(4,H));
+                Box("Глухой фасад входа",V(s*(windows+56)/2,H/2,8),V(56-windows,H,.2f),BrickBand(56-windows,H));
+                Box("Простенок у гардероба",V(s*(end+56)/2,H/2,4.955f),V(56-end,H,6.09f),hallStone);
+                // The long south wall doubles as the vestibule wall. The door replaces
+                // a section of that wall, with no return projecting into the lobby.
+                EntranceVestibule(s);
+                void SouthWall(float from,float to) =>
+                    Box("Стена вестибюля",V(s*(from+to)/2,H/2,-2),V(to-from,H,.18f),hallStone);
+                SouthWall(49.95f,56);
+                SouthWall(s<0?32:46,47.75f);
+                FixedDoor(s>0?"50-left":"50-right","ЗАКРЫТО",V(s*48.85f,0,-2),180,2.2f,oakPanel,hallStone);
+                if(s>0)
+                {
+                    SouthWall(32,38);
+                    Slab(38,46,-9.5f,-2,0,floorFinish);
+                }
+                Box("Торец вестибюля",V(s*32,1.7f,3),V(.16f,H,10),hallStone);
+                if(s<0)
+                {
+                    Box("Торец за лестницей",V(-36,H/2,.7f),V(.18f,H,5.4f),hallStone);
+                    Box("Торец у окна",V(-36,H/2,6.8f),V(.18f,H,2.4f),hallStone);
+                    FixedDoor("50-side","ЗАКРЫТО",V(-36,0,4.5f),90,2.2f,oakPanel,hallStone);
+                    ClosedCloakroom();
+                }
+                else CoffeeSeating();
+                for(int i=0;i<6;i++)
+                {
+                    float x=s*(34+i*4);
+                    Detail(V(x,.008f,3),V(4,.016f,10),galleryStone);
+                    if(x*s<inner) continue;
+                    if(x*s<windows) Lamp(V(x,3.11f,5.72f),false);
+                    if(i==0 || i==3 || i==4 || i==1 && s<0)
+                    {
+                        float u=i==1?s*37.1f:x, z=i==0?1.77f:3;
+                        Detail(V(u,3.19f,z),V(1.13f,.13f,.49f),metal);
+                        Lamp(V(u,3.11f,z),false);
+                    }
+                    if(x*s<windows-1) Radiator(V(x,0,7.75f),180,1.84f);
+                }
+                foreach(int i in new[]{0,1})
+                    Picture("Объявления",CampusLayout.Fifty(s*(52+i*1.72f),1.56f,-1.89f),Yaw(0),.88f,1.21f,campusPhotos[6+i]);
+                DiningStair(s);
+            }
+            VehicleGate();
+        }
+
+        const float CloakWidth=3.5f;
+        static void ClosedCloakroom()
+        {
+            const float x=-56+CampusLayout.VestibuleDepth+CloakWidth/2;
+            Box("Закрытый гардероб",V(x,H/2,6.62f),V(CloakWidth,H,2.58f),hallStone);
+            Detail(V(x,1.56f,5.31f),V(3.4f,1.75f,.08f),slate);
+            for(int j=0;j<20;j++)
+                Detail(V(x,.77f+j*.084f,5.26f),V(3.4f,.067f,.065f),silver);
+            for(int i=-1;i<=1;i++)
+                Detail(V(x+1.68f*i,1.61f,5.19f),V(.09f,1.76f,.14f),metal);
+            Box("Стойка гардероба",V(x,.49f,5.15f),V(CloakWidth,.98f,.54f),oakPanel);
+            Detail(V(x,1,5.09f),V(CloakWidth,.08f,.73f),walnut);
+            Detail(V(x,2.72f,5.21f),V(2.92f,.47f,.12f),navy);
+            Sign("ГАРДЕРОБ",V(x,2.72f,5.13f),.23f,Yaw(0),Color.white);
+            Detail(V(x+.69f,1.62f,5.17f),V(1,.32f,.06f),paper);
+            Sign("ЗАКРЫТО",V(x+.69f,1.62f,5.13f),.14f,Yaw(0),red.color);
+        }
+
+        static void VehicleGate()
+        {
+            const float z=CampusLayout.VehicleGateZ-CampusLayout.FiftyOffset;
+            Box("Перемычка ворот",V(0,2.83f,z),V(8,.79f,.34f),buffBrick);
+            foreach(int s in Both)
+            {
+                float x=s*2;
+                Box("Железные ворота 50",V(x,.34f,z),V(4,4.2f,.19f),slate);
+                for(int i=-7;i<=7;i++)
+                    Detail(V(x+i*.247f,.34f,z+.104f),V(.062f,4.03f,.056f),metal);
+                foreach(int edge in Both)
+                {
+                    Detail(V(x+edge*1.93f,.34f,z+.145f),V(.12f,4.18f,.11f),metal);
+                    Detail(V(x,.34f+edge*2,z+.145f),V(3.96f,.14f,.11f),metal);
+                    Detail(V(s*3.86f,.34f+edge*1.48f,z+.22f),V(.58f,.11f,.083f),silver);
+                }
+                Rail(V(s*3.88f,-1.62f,z+.15f),V(s*.12f,2.3f,z+.15f),.11f,metal);
+                Detail(V(x,-.34f,z+.162f),V(3.95f,.115f,.11f),silver);
+                Detail(V(s*4.18f,.54f,z+.08f),V(.39f,5.35f,.48f),limestone);
+                Detail(V(s*3.37f,-.41f,z+.23f),V(.48f,.12f,.03f),letterLight);
+            }
+            Detail(V(0,-.34f,z+.252f),V(.88f,.11f,.09f),metal);
+            Detail(V(.15f,-.49f,z+.31f),V(.14f,.19f,.095f),gold);
+            Lamp(V(0,2.68f,z+.46f),false);
+        }
+
         static void DiningBuilding()
         {
-            frame=Matrix4x4.identity;
-            for(int f=0;f<2;f++)
+            frame=Matrix4x4.Translate(CampusLayout.Fifty(0,0,0));
+            blackTable=Mat(new Color(.125f,.12f,.135f));
+            DiningEntrances();
+            // One window line at z=8. Only the two stair wells cut the upper slab.
+            Slab(-26,26,4,8,H,hallFloor);
+            Slab(-26,26,4,8,2*H,wall);
+            foreach(int s in Both)
             {
-                float y=f*H;
-                // Two lobbies at opposite ends of the windowed front gallery.
-                Slab(-56,56,-9,8,y,hallFloor);
-                for(int tile=-7;tile<=7;tile++)
-                    Detail(V(tile*7.4f,y+.005f,6),V(7.4f,.01f,4),galleryStone);
-                Slab(-41,41,8,15,y,hallFloor);
+                float rear=s>0?CampusLayout.CanteenRear:CampusLayout.OfficeRear;
+                float buffet=s>0?-6:-12;
+                foreach(float y in new[]{H,2*H})
+                {
+                    var mat=y==H?hallFloor:wall;
+                    Slab(s*15-11,s*15+11,buffet,4,y,mat);
+                    Slab(s*41-15,s*41+15,rear,0,y,mat);
+                    Slab(s*41-15,s*41+15,4,8,y,mat);
+                    Slab(s*32-6,s*32+6,0,4,y,mat);
+                    Slab(s*50.5f-5.5f,s*50.5f+5.5f,0,4,y,mat);
+                    if(y>H) Slab(s*41.5f-3.5f,s*41.5f+3.5f,0,4,y,mat);
+                }
+                // Both bridges are aligned with the upper flight. The corners
+                // beyond the portals contain the bank and the open coffee counter.
+                WindowBand(CampusLayout.Fifty(s*56,H,(rear-2)/2),s*90,-2-rear,H,.82f,2.7f);
+                Box("Простенок у перехода",V(s*56,1.5f*H,-1.25f),V(.2f,H,1.5f),hallStone);
+                Box("Торец у перехода",V(s*56,1.5f*H,5.25f),V(.2f,H,5.5f),hallStone);
+                Box("Перемычка перехода",V(s*56,H+3,1),V(.2f,.8f,3),hallStone);
+                if(s>0) WindowBand(CampusLayout.Fifty(s*41,H,rear),180,30,H,.61f,2.81f);
+                WindowBand(CampusLayout.Fifty(s*26,H,(rear+buffet)/2),-s*90, buffet-rear,H,.74f,2.81f);
+            }
+            Box("Стена галереи",V(0,1.5f*H,4),V(8,H,.18f),hallStone);
+            Box("Стена за кофейней",V(-53.4f,H*1.5f,8),V(5.2f,H,.2f),hallStone);
+            WindowBand(CampusLayout.Fifty(2.6f,H,8),0,106.8f,H,.79f,2.83f);
+            for(int i=-6;i<=6;i++)
+            {
+                float x=i*4;
+                Detail(V(x,H+.008f,6),V(4,.016f,4),galleryStone);
+                Detail(V(x,H+3.16f,6),V(4,.1f,4),corridorCeiling);
+                Lamp(V(x,H+3.05f,6),false);
+                Detail(V(x,H+1.6f,4.14f),V(1.46f,1,.05f),paper);
+                Picture("Галерея фотографий",CampusLayout.Fifty(x,H+1.6f,4.17f),Yaw(0),1.39f,.93f,campusPhotos[(i+6)%10]);
+                Radiator(V(x,H,7.73f),180,1.84f);
+                if(i%2==0) GalleryPlant(V(x+(i>0?-1.57f:1.57f),H,7.30f),i);
+                if(i%2==0) Detail(V(x+1.94f,H+1.58f,4.18f),V(.38f,3.16f,.34f),hallStone);
+            }
+            for(int k=-1;k<=1;k++)
+            {
+                Detail(V(0,H+.024f,6+k*.082f),V(96,.01f,.037f),silver);
                 foreach(int s in Both)
                 {
-                    float x=s*48;
-                    Slab(x-7,x+7,-37,-9,y,hallFloor);
-                    Slab(s*55.5f-.5f,s*55.5f+.5f,-37,-9,y,hallFloor);
-                    Slab(s*33-8,s*33+8,-37,-9,y,hallFloor);
-                    Slab(s*45-4,s*45+4,8,15,y,hallFloor);
-                    Slab(s*55.5f-.5f,s*55.5f+.5f,8,15,y,hallFloor);
-                    Facade(s*56,y,-16,s*90,62,-s*22f);
-                    if(f==0)
-                    {
-                        Porch(V(s*56,0,6),s*90,5.2f,2.2f,true);
-                        OutdoorDoor(V(s*56,0,6),s*90,"КОРПУС 50");
-                    }
-                    GlassWall(V(s*25,y,-21),-s*90,24);
-                    GlassWall(V(s*48.5f,y,15),0,15);
-                    for(int i=0;i<2;i++)
-                    {
-                        float a=s*(46.5f+6*i);
-                        if(f>0 || i==0) Lamp(V(a,y+3.175f,10.7f),false);
-                        Lamp(V(a,y+3.175f,1.2f),false);
-                    }
-                    // The upper lobby overlooks the stair through a real floor cut.
-                    DiningStair(s,f);
-                    for(int i=0;i<5;i++)
-                    {
-                        Lamp(V(s*48,y+3.175f,4-i*5),false);
-                        Lamp(V(s*28,y+3.175f,-12-i*5),false);
-                        Plant(V(s*25.67f,y,-11.2f-i*4.85f));
-                        Detail(V(s*29.8f,1.7f+y,-11.2f-i*4.85f),V(.54f,3.4f,.54f),hallStone);
-                    }
-                    for(int i=0;i<3;i++)
-                    {
-                        Bench(V(s*45,y,-1.7f-i*3.1f),90*s);
-                        Plant(V(s*54.8f,y,-2.1f-i*4.25f));
-                    }
-                    for(int j=0;j<4;j++) Lamp(V(s*36,y+3.175f,-13-6*j),false);
-                    var saved=frame;
-                    frame=Matrix4x4.TRS(V(s*41.7f,y,-23),Quaternion.identity,Vector3.one);
-                    FurnishDining(21,24);
-                    frame=saved;
-                    if(f==1) Header(V(s*55.6f,y,6),s*90,s>0?"А":"Б");
-                }
-                Slab(-25,25,-37,-33,y,hallFloor);
-                Slab(-56,56,-47,-37,y,hallFloor);
-                Facade(0,y,-47,180,112);
-                GlassWall(V(0,y,-33),0,50);
-                GlassWall(V(0,y,-9),180,50);
-                for(int j=-7;j<=7;j++)
-                {
-                    Lamp(V(j*7,y+3.175f,-39),false);
-                    if(j%2==0) Plant(V(j*6,y,-34));
-                }
-                for(int j=-13;j<=13;j++)
-                    CanteenTable(V(j*3.8f,y,-43));
-                for(int j=-8;j<=8;j++) Lamp(V(j*6.4f,y+3.175f,6),false);
-                for(int j=-7;j<=7;j++)
-                    for(int k=0;k<3;k++) Detail(V(j*6,y+.02f,5.14f+k*.065f),V(6,.02f,.026f),silver);
-                if(f==0)
-                {
-                    Facade(0,y,15,0,82,0);
-                    Porch(V(0,0,15),0,5,1.8f,false);
-                    OutdoorDoor(V(0,0,15),0,"КОРПУС 50");
-                }
-                else Facade(0,y,15,0,82);
-                foreach(int s in Both)
-                {
-                    // Displays stand in the wide lobby, away from the straight-through route.
-                    Display(V(s*46,y,10.5f),s*90);
-                    Plant(V(s*55,y,8.35f));
-                    Detail(V(s*55.83f,y+1.47f,10.98f),V(.11f,2.1f,3.54f),walnut);
-                    Picture("Стенд приёмной комиссии",V(s*55.74f,y+1.47f,10.98f),Yaw(-s*90),3.42f,2,science);
-                    if(f==1) Display(V(s*51,y,.2f),180);
-                    else Bench(V(s*50,y,.3f),0);
+                    Detail(V(s*(48+k*.082f),H+.024f,3.5f),V(.037f,.01f,5),silver);
+                    Detail(V(s*52,H+.024f,1+k*.082f),V(8,.01f,.037f),silver);
                 }
             }
-            Slab(-56,56,-9,15,2*H,wall);
-            Slab(-56,-25,-33,-9,2*H,wall);
-            Slab(25,56,-33,-9,2*H,wall);
-            Slab(-56,56,-47,-33,2*H,wall);
+            BankCorner();
+            UpperCoffeeSeating();
+            foreach(int s in Both)
+            {
+                for(int i=0;i<6;i++)
+                {
+                    float x=s*(28.5f+5*i);
+                    if(i!=5) Lamp(V(x,H+3.09f,5.95f),false);
+                    if(i!=2 && i!=3) Lamp(V(x,H+3.09f,1.24f),false);
+                    if(i!=5) Radiator(V(x,H,7.74f),180,2.45f);
+                    Detail(V(x,H+.008f,6),V(5,.016f,4),galleryStone);
+                }
+                Detail(V(s*41,H+.008f,-1),V(30,.016f,2),mosaicFloor);
+                foreach(int edge in Both)
+                    Detail(V(s*41.5f+edge*9.25f,H+.008f,2),V(11.48f,.016f,4),mosaicFloor);
+                ExhibitCubes(s);
+                // Close the reveal between the 3 m frame and the 4 m gallery.
+                foreach(int edge in Both)
+                    Box("Откос галереи",V(s*26,H*1.5f,6+edge*1.75f),V(.18f,H,.50f),hallStone);
+                Box("Над фрамугой",V(s*26,H+3.23f,6),V(.18f,.34f,3),hallStone);
+                FrameOpening(V(s*26,H,6),s*90,2.87f,walnut);
+                FrameOpening(V(s*55.84f,H,1),s*90,2.85f,ice);
+                if(s>0) Header(CampusLayout.Fifty(55.69f,H,1),90,"А");
+                else
+                {
+                    for(int i=0;i<14;i++) Detail(V(-55.83f,H+1.6f,-1.92f+i*.101f),V(.11f,3.2f,.089f),chairMat);
+                    Detail(V(-55.56f,H+2.85f,1),V(.11f,.61f,2.56f),ice);
+                    Sign("ПРИЁМНАЯ КОМИССИЯ   /   Б",V(-55.48f,H+2.85f,1),.141f,Yaw(-90),navy.color);
+                }
+            }
             foreach(var r in CampusLayout.Facilities())
             {
                 frame=Matrix4x4.TRS(r.Center,Yaw(r.Rotation),Vector3.one);
                 FacilityRoom(r);
             }
-            frame=StreetFrame;
-            for(int i=-2;i<=2;i++)
-            {
-                LandscapeTree(V(i*8,-.2f,-27),i+52,true);
-                Bench(V(i*8,0,-13),180);
-            }
-            Box("Дорожка внутреннего двора",V(0,-.13f,-21),V(50,.18f,3),asphalt);
             frame=Matrix4x4.identity;
         }
 
-        static void DiningStair(int side,int f)
+        static void ScreenCollider(Vector3 center,Vector3 size)
         {
-            float x=side*52,y=f*H;
-            if(f==0)
+            var barrier=Group(root,"Ограждение");
+            barrier.SetPositionAndRotation(frame.MultiplyPoint3x4(center),frame.rotation);
+            barrier.gameObject.AddComponent<BoxCollider>().size=size;
+        }
+
+        static void StairGrille(Vector3 p,float angle,int width,bool panels)
+        {
+            var saved=frame;
+            frame*=Matrix4x4.TRS(p,Yaw(angle),Vector3.one);
+            ScreenCollider(V(0,H/2,0),V(width,H,.1f));
+            foreach(float y in new[]{.065f,1.02f,2.22f,3.18f})
+                Detail(V(0,y,0),V(width,.075f,.096f),y==1.02f?walnut:metal);
+            for(int i=0;i<=width*6;i++)
             {
-                Slab(x-3,x+3,8,15,0,hallFloor);
-                Box("Площадка 50",V(x,1.6f,13.97f),V(6,.2f,2.06f),stone);
+                float x=i/6f-width*.5f;
+                float bar=i%6==0?.062f:.025f;
+                Detail(V(x,1.61f,0),V(bar,3.22f,bar),metal);
+                if(!panels || i%6!=3) continue;
+                foreach(float y in new[]{.56f,2.70f})
+                {
+                    Detail(V(x,y,0),V(.73f,.84f,.105f),walnut);
+                    for(int j=-2;j<=2;j++)
+                    {
+                        Detail(V(x,y+.153f*j,0),V(.73f,.022f,.12f),oakPanel);
+                        Orb(V(x+.23f,y+.153f*j,0),V(.111f,.111f,.159f),copper);
+                    }
+                }
+            }
+            frame=saved;
+        }
+
+        // The lower run faces the street door. Both flights are parallel to X.
+        static void DiningStair(int side)
+        {
+            const float start=CampusLayout.DiningStairX;
+            float X(float distance) => side*(start-distance);
+            Box("Площадка 50",V(X(6),1.6f,2),V(2,.2f,4),limestone);
+            foreach(int lane in Both)
+            {
+                float z=2+lane, bottom=lane>0?0:H;
                 for(int i=0;i<10;i++)
                 {
-                    float top=.17f*(i+1);
-                    Box("Ступень 50",V(x-1.42f,top-.12f,8+(i+.5f)*.5f),V(2.74f,.24f,.504f),limestone);
-                    Box("Ступень 50",V(x+1.42f,1.7f+top-.12f,13-(i+.5f)*.5f),V(2.74f,.24f,.504f),limestone);
-                    foreach(int s in Both)
-                        Detail(V(x+s*.07f,.54f+(s==1?3.4f-top:top),8+(i+.5f)*.5f),V(.05f,.9f,.05f),metal);
+                    float top=bottom+(lane>0?i+1:-i)*.17f;
+                    float x=X(.25f+.5f*i);
+                    Box("Ступень 50",V(x,top-.12f,z),V(.505f,.24f,1.97f),limestone);
+                    Detail(V(x+side*.21f,top+.002f,z),V(.065f,.005f,1.96f),silver);
+                    foreach(int edge in Both)
+                        Detail(V(x,top+.46f,z+.94f*edge),V(.035f,1.05f,.035f),metal);
                 }
-                Rail(V(x-.07f,1,8),V(x-.07f,2.7f,13),.11f,walnut);
-                Rail(V(x+.07f,4.4f,8),V(x+.07f,2.7f,13),.11f,walnut);
-            }
-            foreach(int s in Both)
-            {
-                Box("Ограждение 50",V(x+2.92f*s,y+.5f,11.5f),V(.09f,1,7),EntranceGlass);
-                Detail(V(x+s*2.92f,y+1.04f,11.5f),V(.13f,.12f,7),walnut);
-                for(int i=0;i<14;i++) Detail(V(x+2.92f*s,y+.51f,8.15f+i*.51f),V(.038f,1,.038f),metal);
-            }
-            if(f==1)
-            {
-                Box("Ограждение 50",V(x-1.5f,y+.49f,8),V(3,.98f,.09f),EntranceGlass);
-                Detail(V(x-1.5f,y+1,8),V(3,.13f,.15f),walnut);
-                for(int i=0;i<9;i++) Detail(V(x-2.88f+.35f*i,y+.5f,8),V(.04f,1,.04f),metal);
-            }
-        }
-
-        static void ShopFront(FacilityPlan plan,float[] doors)
-        {
-            float z=-plan.Length/2,edge=-plan.Width/2;
-            for(int i=0;i<=doors.Length;i++)
-            {
-                float next=i==doors.Length?plan.Width/2:doors[i]-.65f;
-                float span=next-edge,x=(next+edge)/2;
-                Box("Витрина",V(x,1.4f,z),V(span,2.8f,.055f),EntranceGlass);
-                int n=Mathf.CeilToInt(span/1.6f);
-                for(int k=0;k<=n;k++)
-                    Detail(V(edge+k*span/n,1.4f,z),V(.089f,2.8f,.12f),plan.Kind=="coffee"?walnut:ice);
-                Detail(V(x,.38f,z),V(span,.76f,.12f),plan.Kind=="coffee"?walnut:hallStone);
-                if(i<doors.Length) edge=doors[i]+.65f;
-            }
-            Detail(V(0,3,z),V(plan.Width,.8f,.2f),hallStone);
-        }
-
-        static void FacilityDetails(FacilityPlan r)
-        {
-            if(r.Kind=="dining")
-                for(float x=-r.Width/2+6;x<r.Width/2-2;x+=8)
+                foreach(int edge in Both)
                 {
-                    Detail(V(x,1.6f,-r.Length/2+1),V(.46f,3.2f,.46f),hallStone);
-                    Detail(V(x,1.6f,r.Length/2-.25f),V(4,1.8f,.07f),copper);
+                    float u=z+edge*.94f;
+                    Beam("Дубовый поручень",V(X(0),bottom+1,u),V(X(5),2.7f,u),.086f,walnut,true);
+                    Rail(V(X(0),bottom-.13f,u),V(X(5),1.57f,u),.22f,ivoryPaint);
                 }
-            if(r.Kind=="coffee" || r.Kind=="office")
-            {
-                Detail(V(0,2.13f,r.Length/2-.28f),V(6.7f,1.3f,.045f),navy);
-                Sign(r.Kind=="coffee"?"Atomic Coffee":"СТУДЕНЧЕСКИЙ ОФИС",V(0,2.34f,r.Length/2-.325f),
-                    .32f,Quaternion.identity,new Color(.43f,.85f,1));
+                float outside=2+lane*1.97f;
+                Rail(V(X(5),2.7f,outside),V(X(7),2.7f,outside),.09f,walnut);
             }
-        }
-        static void Display(Vector3 p,float yaw)
-        {
-            var save=frame;
-            frame=Matrix4x4.TRS(p,Yaw(yaw),Vector3.one);
-            Box("Информационный стенд",V(0,1.14f,0),V(2.7f,2.28f,.13f),blue);
-            Detail(V(0,2.03f,-.083f),V(2.68f,.36f,.04f),navy);
-            Sign("НИЯУ МИФИ",V(0,2.04f,-.115f),.18f,Quaternion.identity,Color.white);
-            Picture("Выставка",frame.MultiplyPoint3x4(V(0,1.09f,-.098f)),frame.rotation*Yaw(180),2.58f,1.45f,reading);
-            Box("Стойка",V(0,.52f,-.59f),V(1.2f,1.04f,.56f),steelBlue);
-            Detail(V(0,1.05f,-.59f),V(1.31f,.08f,.62f),walnut);
-            frame=save;
+            Box("Стена у марша 50",V(X(3.5f),H*1.5f,-1),V(7,H,2),hallStone);
+            Box("Перила площадки",V(X(7),2.68f,2),V(.09f,.12f,4),walnut);
+            for(int j=0;j<16;j++) Detail(V(X(7),2.18f,.125f+.25f*j),V(.034f,1,.034f),metal);
+            // The first two metres at the bridge end are the sole access to the upper flight.
+            StairGrille(V(X(3.5f),H,3.98f),0,7,false);
+            StairGrille(V(X(7),H,2),side*90,4,true);
+            StairGrille(V(X(0),H,3),-side*90,2,true);
+            Detail(V(X(0),H+2.42f,1),V(.11f,.085f,2),metal);
+            Detail(V(X(0),H+3.17f,1),V(.11f,.10f,2),metal);
+            Detail(V(X(0),H+1.6f,.04f),V(.11f,3.2f,.08f),metal);
+            for(int i=0;i<10;i++)
+            {
+                float z=.1f+.2f*i;
+                Detail(V(X(0),H+2.93f,z),V(.027f,.48f,.027f),metal);
+                for(int j=0;j<8;j++)
+                {
+                    Vector3 Loop(int k) => V(X(0),H+2.6f+.091f*Mathf.Cos(k*Mathf.PI/4),z+.091f*Mathf.Sin(k*Mathf.PI/4));
+                    Rail(Loop(j),Loop(j+1),.019f,metal);
+                }
+            }
+            Lamp(V(X(5.7f),H+3.09f,2),false);
         }
     }
 }

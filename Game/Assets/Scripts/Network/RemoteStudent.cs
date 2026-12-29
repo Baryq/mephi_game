@@ -6,58 +6,48 @@ namespace LastLecture
     {
         public StudentPose Pose { get; private set; }
         public Vector3 Feet => transform.position;
+        internal int Look { get; private set; }
         public int Id { get; private set; }
         internal Footsteps Steps { get; private set; }
         public float Progress => progress;
         Transform model,torso;
         readonly Transform[] arms=new Transform[2], legs=new Transform[2], elbows=new Transform[2], knees=new Transform[2];
         Vector3 target;
-        float heading,walk,progress,bend;
+        float heading,walk,progress,bend,effort;
         bool first=true;
 
-        internal void Initialize(int id)
+        internal void Initialize(int id,int look,bool preview=false)
         {
             Id=id;
-            Steps=gameObject.AddComponent<Footsteps>();
+            if(!preview) Steps=gameObject.AddComponent<Footsteps>();
             model=new GameObject("Студент").transform;
             model.SetParent(transform,false);
-            var coat=Make(Color.HSVToRGB(.48f+id*.058f,.57f,.44f));
-            var trousers=Make(new Color(.1f,.12f,.18f));
-            var skin=Make(new Color(.68f,.47f,.33f));
-            torso=Joint(model,0,.84f);
-            Part(torso,new Vector3(0,.32f,0),new Vector3(.49f,.39f,.34f),coat);
-            Part(torso,new Vector3(0,.82f,0),new Vector3(.29f,.165f,.28f),skin);
-            Part(torso,new Vector3(0,.91f,-.025f),new Vector3(.31f,.1f,.29f),trousers);
-            Part(torso,new Vector3(0,.37f,-.18f),new Vector3(.4f,.31f,.25f),trousers);
+            Look=StudentLook.Valid(look);
+            var style=StudentLook.Get(Look);
+            torso=Joint(model);
             for(int i=0;i<2;i++)
             {
-                float s=i==0?-1:1;
-                arms[i]=Joint(torso,.258f*s,.52f); legs[i]=Joint(model,.119f*s,.84f);
-                knees[i]=Joint(legs[i],0,-.39f); elbows[i]=Joint(arms[i],0,-.315f);
-                Part(arms[i],Vector3.down*.15f,new Vector3(.155f,.215f,.16f),coat);
-                Part(elbows[i],Vector3.down*.135f,new Vector3(.132f,.193f,.14f),coat);
-                Part(elbows[i],Vector3.down*.318f,new Vector3(.112f,.09f,.115f),skin);
-                Part(legs[i],Vector3.down*.18f,new Vector3(.208f,.277f,.21f),trousers);
-                Part(knees[i],Vector3.down*.18f,new Vector3(.17f,.26f,.18f),trousers);
-                var shoe=Part(knees[i],new Vector3(0,-.38f,.06f),new Vector3(.155f,.152f,.136f),trousers);
-                shoe.localRotation=Quaternion.Euler(90,0,0);
-                Part(torso,new Vector3(s*.056f,.832f,.132f),Vector3.one*.02f,trousers);
+                arms[i]=Joint(torso); legs[i]=Joint(model);
+                knees[i]=Joint(legs[i]); elbows[i]=Joint(arms[i]);
+            }
+            style.Dress(new[]{model,torso,arms[0],arms[1],elbows[0],elbows[1],legs[0],legs[1],knees[0],knees[1]});
+        }
+        internal void Rest(float time)
+        {
+            float breath=Mathf.Sin(time*1.8f);
+            float sway=Mathf.Sin(time*.94f);
+            torso.localRotation=Quaternion.Euler(1.5f+.75f*breath,2.4f*sway,.85f*sway);
+            for(int i=0;i<2;i++)
+            {
+                arms[i].localRotation=Quaternion.Euler(4+(i==0?2:-2)*(1+sway),0,(i==0?1:-1)*(.5f+.5f*breath));
+                elbows[i].localRotation=Quaternion.Euler((i==0?-12:-8)-2*breath,0,0);
             }
         }
-        static Transform Joint(Transform parent,float x,float y)
+        static Transform Joint(Transform parent)
         {
-            var p=new GameObject("Сустав").transform; p.SetParent(parent,false);
-            p.localPosition=new Vector3(x,y,0);
+            var p=new GameObject("Сустав").transform;
+            p.SetParent(parent,false);
             return p;
-        }
-        internal static Material Make(Color c) => new Material(Shader.Find("Standard")){color=c};
-        internal static Transform Part(Transform parent,Vector3 position,Vector3 size,Material mat)
-        {
-            var g=GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            Destroy(g.GetComponent<Collider>());
-            g.transform.SetParent(parent,false); g.transform.localPosition=position; g.transform.localScale=size;
-            g.GetComponent<Renderer>().sharedMaterial=mat;
-            return g.transform;
         }
         internal void SetPose(Vector3 feet,float yaw,StudentPose pose,float phase)
         {
@@ -72,7 +62,13 @@ namespace LastLecture
             if(first) return;
             float k=1-Mathf.Exp(-16*Time.deltaTime);
             float speed=Mathf.Clamp01((Feet-target).magnitude*5);
-            walk+=Time.deltaTime*9*speed;
+            bool pushing=Pose==StudentPose.Push;
+            float pressure=pushing?Mathf.SmoothStep(0,1,progress/.17f)*Mathf.SmoothStep(0,1,(.87f-progress)/.31f):0;
+            // Sink into the first shove and transfer weight with each short side step.
+            float drive=Mathf.Exp(-Mathf.Pow((progress-.2f)/.085f,2));
+            effort=Mathf.Lerp(effort,pressure*(.85f+.15f*drive+.05f*Mathf.Cos(2*walk)),k);
+            if(pushing) speed=Mathf.Clamp01(speed*5);
+            walk+=Time.deltaTime*(pushing?5:9)*speed;
             transform.position=Vector3.Lerp(Feet,target,k);
             transform.rotation=Quaternion.Slerp(transform.rotation,Quaternion.Euler(0,heading,0),k);
             bool brace=Pose==StudentPose.Brace;
@@ -86,7 +82,8 @@ namespace LastLecture
             bool prone=Pose==StudentPose.UnderDesk;
             model.localRotation=prone?Quaternion.Euler(90,0,0):Quaternion.identity;
             model.localPosition=prone?new Vector3(0,.32f,-.89f):Vector3.down*(.46f*bend)-Vector3.forward*(.15f*bend);
-            torso.localRotation=Quaternion.Euler(Pose==StudentPose.Hold?14:46*bend+9*speed,0,0);
+            model.localPosition+=new Vector3(-.065f,-.092f,-.038f)*effort;
+            torso.localRotation=Quaternion.Euler(Pose==StudentPose.Hold?14:46*bend+9*speed+10*effort,4*effort,-32*effort);
             for(int i=0;i<2;i++)
             {
                 float s=i==0?1:-1;
@@ -97,9 +94,13 @@ namespace LastLecture
                 float arm=Pose==StudentPose.Hold?-87:climb?-125-step*30:brace?-91-39*progress:locker?-98: vault?-92+27*tuck:
                     Pose==StudentPose.Carry?-38:Pose==StudentPose.Repair?-68+s*12*Mathf.Sin(Time.time*6):-a;
                 float elbow=brace?-63:climb?-25:Pose==StudentPose.Carry?-47:-16;
-                legs[i].localRotation=Quaternion.Euler(thigh,0,0);
+                arm=Mathf.Lerp(arm,i==1?20:-32,pressure);
+                elbow-=pressure*(i==1?52:24);
+                thigh-=(i==1?28:12)*effort;
+                knee+=(i==1?47:35)*effort;
+                legs[i].localRotation=Quaternion.Euler(thigh-a*.65f*pressure,0,(-s*10-a*.42f)*effort);
                 knees[i].localRotation=Quaternion.Euler(knee,0,0);
-                arms[i].localRotation=Quaternion.Slerp(arms[i].localRotation,Quaternion.Euler(arm,0,s*5),k);
+                arms[i].localRotation=Quaternion.Slerp(arms[i].localRotation,Quaternion.Euler(arm,0,s*1.5f),k);
                 elbows[i].localRotation=Quaternion.Euler(elbow,0,0);
             }
         }
@@ -110,25 +111,13 @@ namespace LastLecture
         readonly Transform[] arms=new Transform[2];
         internal StudentHands(Transform view)
         {
-            var sleeve=RemoteStudent.Make(new Color(.09f,.14f,.22f));
-            var glove=RemoteStudent.Make(new Color(.22f,.19f,.15f));
+            var style=StudentLook.Get(StudentLook.Selected);
             for(int i=0;i<2;i++)
             {
-                arms[i]=new GameObject("Рука").transform; arms[i].SetParent(view,false);
-                var forearm=RemoteStudent.Part(arms[i],Vector3.back*.21f,new Vector3(.116f,.235f,.12f),sleeve);
-                forearm.localRotation=Quaternion.Euler(90,0,0);
-                RemoteStudent.Part(arms[i],Vector3.back*.053f,new Vector3(.125f,.066f,.122f),sleeve);
-                var palm=RemoteStudent.Part(arms[i],Vector3.forward*.025f,new Vector3(.112f,.072f,.067f),glove);
-                palm.localRotation=Quaternion.Euler(90,0,0);
-                for(int j=0;j<4;j++)
-                {
-                    var finger=RemoteStudent.Part(arms[i],new Vector3((j-1.5f)*.023f,-.012f,.094f),
-                        new Vector3(.023f,.047f,.027f),glove);
-                    finger.localRotation=Quaternion.Euler(61,0,0);
-                }
-                var thumb=RemoteStudent.Part(arms[i],new Vector3((i==0?1:-1)*.056f,-.026f,.044f),new Vector3(.034f,.046f,.035f),glove);
-                thumb.localRotation=Quaternion.Euler(53,0,0);
-                foreach(var t in arms[i].GetComponentsInChildren<Transform>()) t.gameObject.layer=2;
+                arms[i]=new GameObject("Рука").transform;
+                arms[i].SetParent(view,false);
+                style.FirstPerson(arms[i],i);
+                arms[i].gameObject.layer=2;
             }
             Hide();
         }
@@ -158,6 +147,16 @@ namespace LastLecture
                 arms[i].localPosition=new Vector3(s*(.19f+.075f*reach),-.54f+reach*(.48f+y),.34f+.18f*reach);
                 arms[i].localRotation=Quaternion.Euler(-25-15*stroke,-s*13,pose==StudentPose.Brace?s*150:s*8);
             }
+        }
+        internal void Pull(Vector3 target,float t)
+        {
+            var arm=arms[1];
+            arm.gameObject.SetActive(true);
+            var p=arm.parent.InverseTransformPoint(target);
+            float reach=Mathf.SmoothStep(0,1,t/.23f)*Mathf.SmoothStep(0,1,(1-t)/.22f);
+            var aim=p*(.52f/Mathf.Max(.18f,p.z));
+            arm.localRotation=Quaternion.Euler(-20,-14,12*reach);
+            arm.localPosition=Vector3.Lerp(new Vector3(.24f,-.5f,.28f),aim-arm.localRotation*Vector3.forward*.07f,reach);
         }
         internal void Hide() { foreach(var arm in arms) arm.gameObject.SetActive(false); }
     }

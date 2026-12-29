@@ -24,6 +24,7 @@ namespace LastLecture
             neon=Mat(new Color(.97f,.075f,.036f),true);
             oakPanel=new Material(wood){color=new Color(.64f,.43f,.28f)};
             SpurHallMaterials();
+            LabMaterials();
             campusPhotos=new Material[10];
             for(int i=0;i<campusPhotos.Length;i++)
                 campusPhotos[i]=Surface("Gallery"+i,Vector2.one);
@@ -156,7 +157,7 @@ namespace LastLecture
                 Detail(V(x+s*1.445f,1.65f,62.76f),V(.065f,1.35f,4.35f),ice);
                 Picture("Стенд у перехода",V(x+s*1.39f,1.65f,62.76f),Yaw(-s*90),4.21f,1.25f,reading);
             }
-            for(int i=0;i<5;i++) Detail(V(x,.012f,47+i*4),V(4,.022f,3),paths[4],Yaw(90));
+            for(int i=0;i<5;i++) Detail(V(x,.012f,49.88f+i*3.36f),V(3.36f,.022f,3),paths[4],Yaw(90));
             if(side<0) Bench(V(x-1.11f,0,62.6f),90);
             else
             {

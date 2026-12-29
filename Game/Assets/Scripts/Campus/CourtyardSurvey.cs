@@ -17,7 +17,7 @@ namespace LastLecture
             Box("Притолока выхода",V(0,2.41f,depth),V(1.48f,.38f,.2f),buffBrick);
             var p=frame.MultiplyPoint3x4(V(0,0,depth));
             var door=HingedDoor.Create(root,p,frame.rotation,1.47f,2.21f,.1f,slate,metal,
-                "entry-"+p.x+"-"+p.z,false,false);
+                "entry-"+p.x+"-"+p.z,false,false,heavy:true);
             var hinge=door.GetComponentInChildren<DoorLeaf>().transform;
             // Keep the enamel plate and the seam on the moving metal leaf.
             Box("Табличка",V(.19f,1.63f,depth+.045f),V(.42f,.23f,.018f),red,false).transform.SetParent(hinge,true);
@@ -47,22 +47,27 @@ namespace LastLecture
             Box("Фрамуга выхода",V(0,3.02f,0),V(1.26f,1.68f,.18f),bronze);
             Detail(V(0,2.48f,.1f),V(1.12f,.47f,.04f),facadeGlass);
             HingedDoor.Create(root,frame.MultiplyPoint3x4(Vector3.zero),frame.rotation,
-                1.24f,2.17f,.1f,bronze,metal,"rear-G-"+s,false,false,true);
+                1.24f,2.17f,.1f,bronze,metal,"rear-G-"+s,false,false,true,heavy:true);
             Detail(V(0,.015f,-1.08f),V(1.4f,.02f,2),chairMat);
             Detail(V(0,2.44f,-.115f),V(.78f,.22f,.04f),emergency);
             Sign("ВЫХОД",V(0,2.44f,-.14f),.12f,Yaw(0),Color.white);
-            Slab(-.95f,.95f,0,1.65f,0,stone);
-            for(int i=0;i<4;i++) Slab(-.95f,.95f,1.65f+i*.36f,2.01f+i*.36f,.16f*(i+1),stone);
+            const float length=2.6f;
             foreach(int k in Both)
-                Box("Борт крыльца",V(k, .32f,1.55f),V(.1f,.68f,3.1f),stone);
-            Box("Кромка проёма",V(-s,.32f,0),V(.16f,.65f,.2f),stone);
+            {
+                Box("Стена тамбура",V(k*.96f,1.93f,length/2),V(.12f,3.86f,length),buffBrick);
+                Box("Косяк тамбура",V(k*.79f,1.93f,length),V(.32f,3.86f,.18f),buffBrick);
+            }
+            Box("Перемычка тамбура",V(0,3.015f,length),V(1.26f,1.69f,.18f),buffBrick);
+            HingedDoor.Create(root,frame.MultiplyPoint3x4(V(0,0,length)),frame.rotation,
+                1.24f,2.17f,.1f,bronze,metal,"rear-yard-G-"+s,false,false,true,heavy:true);
+            Detail(V(0,2.51f,length-.12f),V(.78f,.22f,.04f),emergency);
+            Sign("ВЫХОД",V(0,2.51f,length-.145f),.12f,Yaw(0),Color.white);
+            Lamp(V(0,3.79f,1.3f),false);
+            Slab(-1.05f,1.05f,0,6,0,stone);
+            frame=Matrix4x4.TRS(V(s*13.8f,0,CampusLayout.YardDoorZ),Yaw(s*90),Vector3.one);
+            EntranceFlight(0,0,2.1f,.33f,CampusLayout.LowerLevel,7);
             frame=Matrix4x4.identity;
-            Box("Стена выхода",V(s*9.1f,1.61f,56),V(2.6f,3.22f,.15f),buffBrick);
-            Box("Кромка двора",V(s*9.1f,1.61f,57.95f),V(2.6f,3.22f,.1f),buffBrick);
-            Slab(s*12.345f-1.455f,s*12.345f+1.455f,56,58,0,paving);
-            Slab(s*10.8f-3,s*10.8f+3,53,55.9f,0,paving);
-            Slab(s*12.1f-1.7f,s*12.1f+1.7f,55.9f,56,0,paving);
-            Box("Цоколь",V(s*7.8f,-.4f,54.5f),V(.2f,1,3),stone);
+
             frame=old;
         }
 
@@ -91,17 +96,11 @@ namespace LastLecture
             if(f<3)
             {
                 Radiator(V(-1.8f,1.71f,7.53f),180,1.43f);
-                Detail(V(-.84f,3.54f,7.756f),V(3.43f,1.87f,.05f),windowMat);
                 for(int j=-1;j<=1;j++) Detail(V(-.84f+j*1.12f,3.54f,7.71f),V(.068f,1.91f,.08f),ice);
                 Sill(V(-.84f,2.56f,7.6f),V(3.58f,.08f,.42f),ice);
                 Rail(V(-2.73f,1,2.3f),V(-2.73f,2.7f,5.9f),.075f,rail);
                 foreach(int s in Both)
                     Rail(V(-.84f,.52f+(s>0?3.4f:0),2.3f),V(-.84f,2.22f,5.9f),.042f,rail);
-                float extra=f==2?1.87f:0;
-                Detail(V(-2.795f,2.9f+extra/2,5.26f),V(.04f,2.99f+extra,4.87f),windowMat);
-                for(int i=0;i<5;i++) Detail(V(-2.75f,2.9f+extra/2,2.86f+i*1.2f),V(.09f,3.04f+extra,.075f),ice);
-                Detail(V(-2.742f,2.88f,5.27f),V(.12f,.08f,4.9f),ice);
-                Sill(V(-2.68f,1.4f,5.26f),V(.34f,.08f,4.87f),ice);
                 float ceiling=f==2?2*H-.18f:1.5f*H-.2f;
                 Detail(V(-1.44f,(ceiling+4.43f)/2,6.86f),V(.06f,ceiling-4.43f,.06f),metal);
                 Lamp(V(-1.44f,4.43f,6.86f),false);

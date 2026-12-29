@@ -12,6 +12,7 @@ namespace LastLecture
         {
             if(!door || door.Locked || door.IsCabinet || door.IsOpen || !door.WithinReach(Player.position)
                 || !controller.isGrounded || session.Ladder.Waiting) return;
+            if(door.Pusher>=0) { actionHint="Дверь толкают"; return; }
             if(door.Holder>=0) { actionHint="Дверь удерживают"; return; }
             if(door.Rest>0) { actionHint="Повторный упор через "+Mathf.CeilToInt(door.Rest)+" с"; return; }
             actionHint="Зажмите ПКМ, чтобы удержать дверь";
@@ -69,7 +70,7 @@ namespace LastLecture
             if(!door) return;
             var actor=Participant(id);
             if(begin && actor && !door.IsOpen && !door.Locked && !door.IsCabinet && door.Rest<=0 &&
-                door.Holder<0 && door.WithinReach(actor.position) && !activeDoors.Exists(d=>d.Holder==id))
+                door.Pusher<0 && door.Holder<0 && door.WithinReach(actor.position) && !activeDoors.Exists(d=>d.Holder==id || d.Pusher==id))
             {
                 door.Holder=id;
                 door.Strength=HingedDoor.Duration;
@@ -88,11 +89,12 @@ namespace LastLecture
         {
             if(host) Broadcast(door.Snapshot,null);
             owner.HoldChanged(door);
+            owner.PushChanged(door);
         }
 
         internal void PushOpen(HingedDoor door)
         {
-            if(IsClient || door.Holder>=0 || door.IsOpen || door.Locked || door.IsCabinet) return;
+            if(IsClient || door.Pusher>=0 || door.Holder>=0 || door.IsOpen || door.Locked || door.IsCabinet) return;
             door.Forced=2;
             if(!activeDoors.Contains(door)) activeDoors.Add(door);
             SyncDoor(door);
@@ -114,6 +116,7 @@ namespace LastLecture
                 var door=activeDoors[i];
                 door.Forced=Mathf.Max(0,door.Forced-dt);
                 door.Rest=Mathf.Max(0,door.Rest-dt);
+                if(door.Pusher>=0) { AdvancePush(door,dt); continue; }
                 if(door.Holder>=0)
                 {
                     door.Strength=Mathf.Max(0,door.Strength-dt);
@@ -124,7 +127,7 @@ namespace LastLecture
                             ChangeHold(door,door.Holder,false);
                     }
                 }
-                else if(door.Rest<=0 && door.Forced<=0) activeDoors.RemoveAt(i);
+                else if(door.Rest<=0 && door.Forced<=0 && !(door.Heavy && door.IsOpen)) activeDoors.RemoveAt(i);
             }
         }
 
@@ -137,17 +140,21 @@ namespace LastLecture
             if(host)
             {
                 if(a[0]=="h" && a.Length==3) ChangeHold(door,sender.Id,a[2]=="1");
-                else if(a[0]=="t" && !door.IsCabinet && Participant(sender.Id) &&
+                else if(a[0]=="t" && !door.Locked && (!door.Heavy || door.IsOpen) && !door.IsCabinet && Participant(sender.Id) &&
                     Vector3.Distance(Participant(sender.Id).position,door.transform.position)<4.6f)
                     door.Toggle(owner);
                 return;
             }
-            if(a[0]!="H" || a.Length!=6 || !int.TryParse(a[2],out int id) ||
+            if(a[0]!="H" || a.Length!=9 || !int.TryParse(a[2],out int id) ||
                 !int.TryParse(a[3],out int strength) || !int.TryParse(a[4],out int rest) ||
-                !int.TryParse(a[5],out int forced)) return;
+                !int.TryParse(a[5],out int forced) || !int.TryParse(a[6],out int pusher) ||
+                !int.TryParse(a[7],out int progress)) return;
+            door.Inward=a[8]=="1";
+            door.SetPush(pusher,progress*.001f);
             door.Holder=id; door.Strength=strength*.001f; door.Rest=rest*.001f; door.Forced=forced*.001f;
             if(!activeDoors.Contains(door)) activeDoors.Add(door);
             owner.HoldChanged(door);
+            owner.PushChanged(door);
         }
         internal void RequestToggle(string id) => upstream.Send("t|"+id);
     }

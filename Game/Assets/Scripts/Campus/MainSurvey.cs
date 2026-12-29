@@ -33,8 +33,6 @@ namespace LastLecture
             {
                 FrameOpening(V(s*15.3f,0,69),90*s,2.7f,ivoryPaint);
                 // The side window and the radiator sit opposite the emergency stairs.
-                Detail(V(s*71.86f,1.83f,69),V(.1f,1.98f,2.53f),porcelain);
-                Detail(V(s*71.79f,1.84f,69),V(.05f,1.8f,2.35f),windowMat);
                 Detail(V(s*71.74f,1.53f,69),V(.06f,.068f,2.36f),ice);
                 Sill(V(s*71.62f,.89f,69),V(.56f,.08f,2.57f),ice);
                 Radiator(V(s*71.63f,0,69),-90*s,1.23f);

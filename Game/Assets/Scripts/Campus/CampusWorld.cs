@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using System.Collections.Generic;
 
 namespace LastLecture
@@ -216,7 +216,7 @@ namespace LastLecture
             red=Mat(new Color(.47f,.13f,.10f)); glow=Mat(new Color(.79f,.84f,.87f),true);
             poweredPanel=new Material(metal);
             // Outdoor paving stays below the interior floor slabs.
-            Box("Ground",new Vector3(0,-4f,0),new Vector3(120,.5f,100),grass);
+            Box("Ground",new Vector3(0,-4f,56f/3),new Vector3(220f/3,.5f,48),grass);
             MainSquare();
             frame=Matrix4x4.identity;
             SurveyMaterials();
@@ -255,10 +255,12 @@ namespace LastLecture
             frame=CampusFrame;
             root=grounds;
 
-            Action("Exit gate",new Vector3(0,1.25f,49),new Vector3(4,.25f,.25f),red,"exit");
-            Sign("ВЫХОД",new Vector3(0,2.7f,48.8f),.65f,Quaternion.identity);
+            frame=StreetFrame;
+            Action("Exit gate",new Vector3(0,1.25f,CampusLayout.GateZ),new Vector3(4,.25f,.25f),red,"exit");
+            Sign("ВЫХОД",new Vector3(0,2.7f,CampusLayout.GateZ-.2f),.65f,Quaternion.identity);
             ServiceYard();
-            Pickup("ladder",new Vector3(7,.1f,41), "Стремянка");
+            frame=CampusFrame;
+            Pickup("ladder",new Vector3(7,.1f,38), "Стремянка");
             Pickup("flashlight",new Vector3(-3,.1f,39), "flashlight-spawn");
             var sun=new GameObject("Night sky light"); sun.transform.SetParent(root);
             var light=sun.AddComponent<Light>(); light.type=LightType.Directional; light.intensity=.30f;
@@ -269,25 +271,40 @@ namespace LastLecture
             RenderSettings.fog=true; RenderSettings.fogColor=new Color(.095f,.12f,.14f);
             RenderSettings.fogMode=FogMode.ExponentialSquared; RenderSettings.fogDensity=.007f;
             RenderSettings.skybox=new Material(Resources.Load<Shader>("Shaders/CampusSky"));
-            var patrols=new [] {new Vector3(-32,0,69),new Vector3(99,0,42),new Vector3(-99,0,RollDoor.z-4)};
+            var patrols=new [] {new Vector3(-32,0,69),new Vector3(99,H,42),new Vector3(-99,H,RollDoor.z-4)};
             for(int i=0;i<patrols.Length;i++) CampusPatrol.Create(patrols[i],false,i);
             CampusPatrol.Create(MapPoint(new Vector3(0,0,35)),true,4);
             root=Group(campus,"Объединённая геометрия");
-            CombineStaticGeometry(campus);
-            FlushDetails();
+            CombineStaticGeometry(campus,game.Visibility);
+            FlushDetails(game.Visibility);
             root=grounds;
             frame=Matrix4x4.identity;
             Debug.Log("Campus geometry ready.");
         }
 
-        static void CombineStaticGeometry(Transform campus)
+        static void CombineStaticGeometry(Transform campus,CampusVisibility visibility)
         {
             foreach(var filter in campus.GetComponentsInChildren<MeshFilter>())
             {
                 var renderer=filter.GetComponent<MeshRenderer>();
-                if(!renderer || !renderer.enabled || filter.gameObject==archiveGate || filter.GetComponentInParent<DoorLeaf>() ||
-                    filter.GetComponentInParent<WorldAction>() || filter.name=="Fluorescent panel" ||
-                    (filter.transform.parent && filter.transform.parent.name=="15 two-seat desks")) continue;
+                if(!renderer || !renderer.enabled || filter.gameObject==archiveGate) continue;
+                var leaf=filter.GetComponentInParent<DoorLeaf>();
+                if(leaf)
+                {
+                    // Bound every possible swing around the hinge, including the lever animation.
+                    var bounds=renderer.bounds;
+                    var offset=bounds.center-leaf.transform.position;
+                    float radius=new Vector2(offset.x,offset.z).magnitude+bounds.extents.magnitude+.25f;
+                    visibility.Track(renderer,new Bounds(leaf.transform.position+Vector3.up*offset.y,
+                        new Vector3(2*radius,bounds.size.y+.5f,2*radius)));
+                    continue;
+                }
+                if(filter.GetComponentInParent<WorldAction>()) continue;
+                if(filter.name=="Fluorescent panel" || (filter.transform.parent && filter.transform.parent.name=="15 two-seat desks"))
+                {
+                    visibility.Track(renderer,renderer.bounds);
+                    continue;
+                }
                 if(!filter.sharedMesh || !filter.sharedMesh.isReadable || filter.sharedMesh.subMeshCount!=1) continue;
                 QueueGeometry(filter.sharedMesh,filter.transform.localToWorldMatrix,renderer.sharedMaterial,filter.gameObject.layer);
                 renderer.enabled=false;
@@ -369,162 +386,6 @@ namespace LastLecture
             col.center=Vector3.up*(kind=="ladder" ? .8f : .12f);
             col.size=kind=="ladder"?new Vector3(.85f,1.6f,.5f):kind=="flashlight"?new Vector3(.35f,.24f,.2f):new Vector3(.28f,.24f,.28f);
             PropModels.Create(kind,g.transform);
-        }
-
-        // Walls with three-metre door openings, in physical world coordinates.
-        static void WallX(float x0,float x1,float z,float y,params float[] doors)
-        {
-            System.Array.Sort(doors);
-            float edge=x0;
-            foreach(float door in doors)
-            {
-                float a=Mathf.Max(x0,door-.65f), b=Mathf.Min(x1,door+.65f);
-                if(a>edge) Box("Dining wall",new Vector3((edge+a)/2,y+1.7f,z),new Vector3(a-edge,3.4f,.2f),interiorWall);
-                if(b>a) Box("Door lintel",new Vector3((a+b)/2,y+2.85f,z),new Vector3(b-a,1.1f,.2f),interiorWall);
-                edge=Mathf.Max(edge,b);
-            }
-            if(edge<x1) Box("Dining wall",new Vector3((edge+x1)/2,y+1.7f,z),new Vector3(x1-edge,3.4f,.2f),interiorWall);
-        }
-        static void WallZ(float x,float z0,float z1,float y,params float[] doors)
-        {
-            System.Array.Sort(doors);
-            float edge=z0;
-            foreach(float door in doors)
-            {
-                float a=Mathf.Max(z0,door-1.5f), b=Mathf.Min(z1,door+1.5f);
-                if(a>edge) Box("Dining wall",new Vector3(x,y+1.7f,(edge+a)/2),new Vector3(.2f,3.4f,a-edge),interiorWall);
-                if(b>a) Box("Door lintel",new Vector3(x,y+2.85f,(a+b)/2),new Vector3(.2f,1.1f,b-a),interiorWall);
-                edge=Mathf.Max(edge,b);
-            }
-            if(edge<z1) Box("Dining wall",new Vector3(x,y+1.7f,(edge+z1)/2),new Vector3(.2f,3.4f,z1-edge),interiorWall);
-        }
-        static void DiningSlab(float x0,float x1,float z0,float z1,float y,float thickness,Material mat)
-        {
-            Box("50 floor slab",new Vector3((x0+x1)/2,y-thickness/2,(z0+z1)/2),
-                new Vector3(x1-x0,thickness,z1-z0),mat);
-        }
-        static Vector3 FurnishDining(float w,float d)
-        {
-            Vector3 first=Vector3.zero;
-            bool found=false;
-            for(float x=-w/2+2;x<w/2-1.5f;x+=3.8f)
-                for(float z=-d/2+2.25f;z<d/2-1.4f;z+=3.2f)
-                {
-                    if(Mathf.Abs(x)<1.9f) continue;
-                    CanteenTable(new Vector3(x,0,z));
-                    if(!found) { first=new Vector3(x,.84f,z); found=true; }
-                }
-            return first;
-        }
-        static void CanteenTable(Vector3 p)
-        {
-            Box("Dining table",p+Vector3.up*.77f,new Vector3(1.8f,.07f,.82f),wood);
-            foreach(int s in new [] {-1,1})
-            {
-                Box("Table leg",p+new Vector3(s*.64f,.38f,0),new Vector3(.08f,.75f,.6f),metal);
-                for(int t=-1;t<=1;t+=2)
-                {
-                    Vector3 c=p+new Vector3(s*.44f,0,t*.82f);
-                    Box("Chair seat",c+Vector3.up*.44f,new Vector3(.44f,.08f,.44f),chairMat);
-                    Box("Chair back",c+new Vector3(0,.69f,t*.19f),new Vector3(.44f,.43f,.07f),chairMat);
-                    Box("Chair base",c+Vector3.up*.22f,new Vector3(.08f,.42f,.08f),metal);
-                }
-            }
-        }
-        static void FacilityRoom(FacilityPlan plan)
-        {
-            float w=plan.Width,d=plan.Length,h=CampusLayout.StoreyHeight;
-            FacilityDetails(plan);
-            var marker=new GameObject(plan.Number);
-            marker.transform.SetParent(root); marker.transform.position=frame.MultiplyPoint3x4(Vector3.zero);
-            marker.transform.rotation=frame.rotation;
-            var info=marker.AddComponent<CampusRoom>();
-            info.Number=plan.Number; info.Kind=plan.Kind;
-            info.Width=w-.28f; info.Length=d-.2f; info.Height=3.2f;
-            foreach(int side in new [] {-1,1})
-                Box("Facility partition",new Vector3(side*(w/2-.07f),h/2,0),new Vector3(.14f,h,d),interiorWall);
-            Box("Facility back wall",new Vector3(0,h/2,d/2-.15f),new Vector3(w,h,.16f),interiorWall);
-            // Multiple doors give the larger dining halls access from the corridor.
-            int doors=Mathf.Max(1,Mathf.FloorToInt(w/18));
-            if(doors%2==0) doors--;
-            var openings=new float[doors];
-            for(int i=0;i<doors;i++) openings[i]=(i-(doors-1)*.5f)*w/doors;
-            if(plan.Kind=="office" || plan.Kind=="coffee" || plan.Kind=="dining")
-                ShopFront(plan,openings);
-            else WallX(-w/2,w/2,-d/2,0,openings);
-            for(int i=0;i<doors;i++)
-            {
-                float x=openings[i];
-                Box("Притолока",V(x,2.51f,-d/2),V(1.3f,.56f,.12f),metal);
-                HingedDoor.Create(root,frame.MultiplyPoint3x4(V(x,0,-d/2)),frame.rotation,1.3f,2.22f,.1f,
-                    walnut,metal,"room-"+plan.Number+(i==doors/2?"":"-"+i),false,false,
-                    plan.Kind=="office" || plan.Kind=="coffee" || plan.Kind=="dining");
-            }
-            Box("Facility sign frame",new Vector3(0,2.58f,-d/2-.15f),new Vector3(5,.58f,.10f),metal,false);
-            Box("Facility sign plate",new Vector3(0,2.58f,-d/2-.22f),new Vector3(4.85f,.49f,.04f),trim,false);
-            Sign(plan.Label,new Vector3(0,2.58f,-d/2-.25f),.28f,Quaternion.identity);
-            Box("Facility ceiling",new Vector3(0,3.21f,0),new Vector3(w-.14f,.02f,d-.18f),ceilingMat,false);
-            for(float x=-w/2+3;x<w/2-1;x+=8) Lamp(new Vector3(x,3.17f,0),false);
-            if(plan.Kind=="restroom") { Washroom(w,d); return; }
-            if(plan.Kind=="dining")
-            {
-                Vector3 p=FurnishDining(w,d);
-                if(plan.Page>=0) Action("Loose page",p,new Vector3(.28f,.035f,.38f),paper,"page","50-"+plan.Page);
-            }
-            else if(plan.Kind=="kitchen")
-            {
-                for(float x=-w/2+2;x<w/2-2;x+=4)
-                {
-                    Box("Kitchen counter",new Vector3(x,.47f,d/2-.7f),new Vector3(2.8f,.94f,.9f),metal);
-                    Box("Preparation island",new Vector3(x,.5f,0),new Vector3(2.4f,1,1.1f),metal);
-                }
-            }
-            else if(plan.Kind=="office")
-            {
-                for(int row=0;row<2;row++)
-                for(float x=-w/2+2;x<w/2-1;x+=3.3f)
-                {
-                    Vector3 p=new Vector3(x,0,d/2-2-row*3.5f);
-                    Desk(p);
-                    Box("Monitor stand",p+new Vector3(0,.94f,-.15f),new Vector3(.09f,.25f,.09f),metal);
-                    Box("Computer monitor",p+new Vector3(0,1.25f,-.15f),new Vector3(.65f,.4f,.07f),metal);
-                    Box("Computer screen",p+new Vector3(0,1.25f,-.10f),new Vector3(.58f,.33f,.03f),windowMat,false);
-                    Box("Keyboard",p+new Vector3(0,.86f,.18f),new Vector3(.52f,.04f,.18f),trim);
-                }
-                Box("Reception counter",new Vector3(-w/4,.53f,-d/2+2),new Vector3(3.2f,1.06f,.85f),wood);
-                for(int i=0;i<3;i++)
-                {
-                    Vector3 seat=new Vector3(w/4+i*.75f,0,-d/2+2);
-                    Box("Waiting seat",seat+Vector3.up*.45f,new Vector3(.65f,.12f,.65f),chairMat);
-                    Box("Waiting seat back",seat+new Vector3(0,.72f,.28f),new Vector3(.65f,.5f,.1f),chairMat);
-                    Box("Waiting seat base",seat+Vector3.up*.21f,new Vector3(.12f,.42f,.12f),metal);
-                }
-                if(plan.Page>=0) Action("Loose page",new Vector3(-w/2+2,.88f,d/2-1.8f),new Vector3(.28f,.035f,.38f),paper,"page","50-"+plan.Page);
-            }
-            else
-            {
-                Box("Service counter",new Vector3(0,.48f,d/2-1.2f),new Vector3(Mathf.Min(w-2,9),.96f,1.2f),wood);
-                Box("Counter top",new Vector3(0,.98f,d/2-1.2f),new Vector3(Mathf.Min(w-1.7f,9.3f),.08f,1.3f),metal);
-                for(int i=-1;i<=1;i++)
-                {
-                    Vector3 p=new Vector3(i*1.6f,1.32f,d/2-1.2f);
-                    Box(plan.Kind=="coffee"?"Coffee machine":"Food display",p,new Vector3(.8f,.6f,.6f),metal);
-                    if(plan.Kind=="coffee")
-                    {
-                        Box("Espresso control panel",p+new Vector3(0,.12f,-.32f),new Vector3(.66f,.18f,.04f),trim,false);
-                        Box("Coffee spout",p+new Vector3(0,-.08f,-.36f),new Vector3(.12f,.18f,.15f),metal,false);
-                        Box("Takeaway cups",p+new Vector3(.48f,-.13f,0),new Vector3(.19f,.32f,.19f),paper);
-                    }
-                }
-                if(plan.Kind=="coffee")
-                {
-                    foreach(int s in Both) CanteenTable(V(s*(w/2-2),0,-.7f));
-                    for(int i=0;i<17;i++) Detail(V((i-8)*.48f,.48f,d/2-1.82f),V(.08f,.9f,.06f),walnut);
-                    foreach(int s in Both) Plant(V(s*(w/2-.65f),0,d/2-1));
-                }
-                FurnishDining(w,d-4);
-                if(plan.Page>=0) Action("Loose page",new Vector3(2.8f,1.06f,d/2-1.2f),new Vector3(.28f,.035f,.38f),paper,"page","50-"+plan.Page);
-            }
         }
 
         public static void SetPower(bool on=true)

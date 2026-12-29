@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using UnityEngine;
@@ -9,6 +9,8 @@ namespace LastLecture
     public sealed class VoiceChat : MonoBehaviour
     {
         const int Rate=16000, Frame=1600;
+        readonly float[] samples=new float[Frame];
+        readonly byte[] pcm=new byte[Frame*2];
         readonly Dictionary<int,Stream> streams=new Dictionary<int,Stream>();
         LocalSession session;
         AudioClip recording;
@@ -55,10 +57,12 @@ namespace LastLecture
             var game=CampusGame.Instance;
             bool live=game && game.isActiveAndEnabled && game.Playing && Application.isFocused && !Application.isBatchMode;
             if(live && Input.GetKeyDown(KeyCode.V)) { muted=!muted; retryAt=0; }
+            if(live && Input.GetKeyDown(KeyCode.N)) session.SwitchRadio();
             bool transmit=live && !muted;
             if(live && Input.GetKeyDown(KeyCode.B) && CampusGame.Mobile(game.Equipped))
             {
-                if(muted) game.Message("Рация · включи микрофон клавишей V");
+                if(!session.RadioOn) game.Message("N   Включить рацию");
+                else if(muted) game.Message("Рация · включи микрофон клавишей V");
                 else if(session.RadioPartner(session.Self)<0) game.Message("Второй телефон должен быть у напарника");
             }
             Sending=transmit && recordingActive && CampusGame.Mobile(game.Equipped) &&
@@ -82,24 +86,26 @@ namespace LastLecture
                 int available=(position-readPosition+recording.samples)%recording.samples;
                 while(available>=Frame)
                 {
-                    var samples=new float[Frame];
                     if(!recording.GetData(samples,readPosition)) break;
                     readPosition=(readPosition+Frame)%recording.samples;
                     available-=Frame;
                     float energy=0;
-                    var bytes=new byte[Frame*2];
                     for(int i=0;i<Frame;i++)
-                    {
                         energy+=samples[i]*samples[i];
-                        short value=(short)(Mathf.Clamp(samples[i],-1,1)*32767);
-                        bytes[i*2]=(byte)value; bytes[i*2+1]=(byte)(value>>8);
-                    }
                     float rms=Mathf.Sqrt(energy/Frame);
                     level=Mathf.Clamp01(rms*8);
                     status=session.Active ? "Микрофон включён" : "Микрофон включён · без сети";
                     if(rms>.008f)
                     {
-                        if(session.Active) session.PublishVoice(Convert.ToBase64String(bytes),Sending);
+                        if(session.Active)
+                        {
+                            for(int i=0;i<Frame;i++)
+                            {
+                                short value=(short)(Mathf.Clamp(samples[i],-1,1)*32767);
+                                pcm[i*2]=(byte)value; pcm[i*2+1]=(byte)(value>>8);
+                            }
+                            session.PublishVoice(Convert.ToBase64String(pcm),Sending);
+                        }
                         if(!session.IsClient && Time.time>=nextHearing && game && game.Player)
                         {
                             CampusPatrol.HearVoice(game.Player.position,VoiceRadius(rms));
@@ -124,11 +130,16 @@ namespace LastLecture
 
         void StartRecording()
         {
-            if(Microphone.devices.Length==0)
+            var devices=Microphone.devices;
+            if(devices.Length==0)
             {
                 status="Микрофон не найден"; return;
             }
-            device=Microphone.devices[0];
+            device=PlayerPrefs.GetString("VoiceInput","");
+            if(device.Length>0 && Array.IndexOf(devices,device)<0)
+            {
+                status="Выбранный микрофон не подключён"; return;
+            }
             try { recording=Microphone.Start(device,true,2,Rate); }
             catch(Exception) { recording=null; }
             if(!recording) { status="Не удалось включить микрофон"; return; }
@@ -143,15 +154,15 @@ namespace LastLecture
             status="Микрофон выключен";
         }
 
-        public void Receive(int id,string encoded,bool radio=false)
+        public bool Receive(int id,string encoded,bool radio=false)
         {
-            if(id<0 || (radio && session.RadioPartner(session.Self)!=id)) return;
+            if(id<0 || (radio && session.RadioPartner(session.Self)!=id)) return false;
             byte[] bytes;
             try { bytes=Convert.FromBase64String(encoded); }
-            catch(FormatException) { return; }
-            if(bytes.Length!=Frame*2) return;
+            catch(FormatException) { return false; }
+            if(bytes.Length!=Frame*2) return false;
             Transform avatar=session.Avatar(id);
-            if(!avatar) return;
+            if(!avatar) return false;
             int key=radio?~id:id;
             if(radio) receivingUntil=Time.unscaledTime+.36f;
             if(!streams.TryGetValue(key,out Stream stream))
@@ -188,6 +199,12 @@ namespace LastLecture
                 session.Disturb(avatar.position);
                 stream.NextHearing=Time.time+.35f;
             }
+            return rms>.008f;
+        }
+        internal void SilenceRadio()
+        {
+            Sending=false; receivingUntil=0;
+            foreach(int key in new List<int>(streams.Keys)) if(key<0) Remove(key);
         }
         void OnDisable()
         {

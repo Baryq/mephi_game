@@ -10,7 +10,6 @@ namespace LastLecture
         {
             float w=room.Width,d=room.Depth,h=room.Height,x=w/2,z=d/2;
             Box("Крыша аудитории",V(0,h+.1f,0),V(w,.2f,d),buffBrick);
-            Box("Стена у окон",V(0,h/2,z-.09f),V(w,h,.18f),buffBrick);
             foreach(int s in Both)
             {
                 Box("Торец аудитории",V(s*(x-.07f),h/2,0),V(.14f,h,d),buffBrick);
@@ -43,18 +42,16 @@ namespace LastLecture
             detailLayer=Furnishings;
             Detail(V(0,.01f,0),V(w-.27f,.02f,d-.25f),parquet);
             Detail(V(0,h-.02f,0),V(w-.27f,.04f,d-.25f),acoustic);
-            Detail(V(0,1.49f,z-.2f),V(w-.3f,2.95f,.06f),walnut);
+            Detail(V(0,.76f,z-.2f),V(w-.3f,1.52f,.06f),walnut);
             Detail(V(0,4.35f,z-.2f),V(w-.3f,.6f,.06f),skyPaint);
             int bays=Mathf.Max(3,Mathf.RoundToInt(w/3.6f));
             float bay=(w-.4f)/bays;
             for(int i=0;i<bays;i++)
             {
                 float u=(i-(bays-1)*.5f)*bay;
-                Detail(V(u,2.87f,z-.25f),V(bay,2.68f,.09f),ice);
-                Detail(V(u,2.87f,z-.31f),V(bay-.2f,2.49f,.04f),lectureGlass);
                 Detail(V(u,2.87f,z-.35f),V(.06f,2.52f,.06f),ice);
                 Detail(V(u,3.15f,z-.36f),V(bay-.16f,.06f,.06f),ice);
-                float blind=i%3==1?2.36f:.64f;
+                float blind=i%3==1?.38f:.18f;
                 Detail(V(u,4.19f-blind/2,z-.42f),V(bay-.12f,blind,.035f),shade);
                 Detail(V(u,4.19f-blind,z-.42f),V(bay-.1f,.033f,.06f),silver);
                 Sill(V(u,1.52f,z-.46f),V(bay,.07f,.53f),metal);

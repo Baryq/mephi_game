@@ -1,0 +1,11 @@
+CAMPUS physical sills=1359
+CAMPUS А-100 / Б-100 checks=40/40
+CAMPUS singles=261 pairs=6
+CAMPUS book count=9
+CAMPUS page count=18
+CAMPUS perimeter=1104
+CAMPUS classroom windows=174
+CAMPUS closed lab doors=37 bridge supports=12
+CAMPUS ground samples=125984
+CAMPUS rooms=197 checks=433/433 errors=0
+CAMPUS finished shots=136 errors=0

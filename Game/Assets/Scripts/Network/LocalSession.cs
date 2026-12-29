@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using System;
 using System.Collections.Generic;
 using System.Collections.Concurrent;
@@ -142,11 +142,12 @@ namespace LastLecture
         {
             if(sender<0 || !gear.TryGetValue(CampusGame.First,out var a) || !gear.TryGetValue(CampusGame.Second,out var b)) return -1;
             int receiver=a.holder==sender?b.holder:b.holder==sender?a.holder:-1;
-            return receiver>=0 && receiver!=sender?receiver:-1;
+            return receiver>=0 && receiver!=sender && !radioOff.Contains(sender) && !radioOff.Contains(receiver)?receiver:-1;
         }
         void RelayVoice(int sender,string data,bool radio)
         {
             int listener=radio?RadioPartner(sender):-1;
+            if(listener>=0) SpeakerNoise(listener);
             foreach(var peer in peers)
                 if(peer.Id!=sender) peer.Send((peer.Id==listener?"v|":"V|")+sender+"|"+data);
         }
@@ -169,8 +170,8 @@ namespace LastLecture
                 if(host)
                 {
                     string data=line.Substring(2);
-                    CampusGame.Instance.GetComponent<VoiceChat>().Receive(p.Id,data,radio && RadioPartner(p.Id)==Self);
-                    RelayVoice(p.Id,data,radio);
+                    if(owner.GetComponent<VoiceChat>().Receive(p.Id,data,radio && RadioPartner(p.Id)==Self))
+                        RelayVoice(p.Id,data,radio);
                 }
                 else
                 {
@@ -208,7 +209,7 @@ namespace LastLecture
         void UpdateAvatar(string data)
         {
             string[] a=data.Split('|');
-            if(a.Length!=7 || !int.TryParse(a[0],out int id) || id==myId ||
+            if((a.Length!=7 && a.Length!=8) || !int.TryParse(a[0],out int id) || id==myId ||
                 !int.TryParse(a[5],out int pose) || !int.TryParse(a[6],out int phase)) return;
             float[] v=new float[4];
             for(int i=0;i<4;i++)
@@ -216,7 +217,9 @@ namespace LastLecture
             if(!avatars.TryGetValue(id,out var avatar) || !avatar)
             {
                 avatar=new GameObject("Игрок "+id).AddComponent<RemoteStudent>();
-                avatar.Initialize(id);
+                int look=0;
+                if(a.Length==8) int.TryParse(a[7],out look);
+                avatar.Initialize(id,look);
                 avatars[id]=avatar;
             }
             avatar.SetPose(new Vector3(v[0],v[1],v[2]),v[3],(StudentPose)pose,phase*.001f);
@@ -236,7 +239,7 @@ namespace LastLecture
             nextUpdate=Time.unscaledTime+.067f;
             Vector3 p=game.Player.position;
             string pos=string.Format(CultureInfo.InvariantCulture,"{0:F2}|{1:F2}|{2:F2}|{3:F1}|{4}|{5}",
-                p.x,p.y,p.z,game.Player.eulerAngles.y,(int)game.Pose,Mathf.RoundToInt(game.PoseTime*1000));
+                p.x,p.y,p.z,game.Player.eulerAngles.y,(int)game.Pose,Mathf.RoundToInt(game.PoseTime*1000))+"|"+StudentLook.Selected;
             if(host) Broadcast("R|0|"+pos,null);
             else upstream?.Send("P|"+pos);
             if(host && peers.Count>0) Broadcast(CampusPatrol.Snapshot(),null);

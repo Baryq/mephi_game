@@ -28,18 +28,21 @@ namespace LastLecture
         Vector3 terminal;
         static readonly string[] circuit={"..1#.3.",".#.#.#.","S...b.#","##a##.E","..2.###"};
         static readonly string[] channels={"ГЛАВНЫЙ КОРПУС","КОРПУС А","ПЛОЩАДЬ"};
-        static readonly Vector3[] mounts={new Vector3(18,2.7f,69),new Vector3(99,2.65f,30),new Vector3(0,3.8f,85)};
+        static readonly Vector3[] mounts={new Vector3(18,2.7f,69),new Vector3(99,CampusLayout.StoreyHeight+2.65f,30),new Vector3(0,3.8f,85)};
         void CloseTablet()
         {
             tabletOpen=false;
             if(monitor) { monitor.enabled=false; monitor.targetTexture=null; Destroy(monitor.gameObject); }
             if(signal) { signal.Release(); Destroy(signal); }
             monitor=null; signal=null;
+            Visibility.enabled=true;
         }
         void ShowFeed(int i)
         {
             if(!monitor)
             {
+                // The second viewpoint can see behind walls covering the main camera.
+                Visibility.enabled=false;
                 monitor=new GameObject("Камера наблюдения").AddComponent<Camera>();
                 monitor.CopyFrom(View);
                 monitor.enabled=false;

@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 
@@ -22,6 +22,7 @@ namespace LastLecture
             peer.Send(Ladder.Snapshot);
             peer.Send(owner.PowerSnapshot);
             peer.Send(GateState);
+            foreach(int id in radioOff) peer.Send("Z|"+id+"|0");
             foreach(var g in gear.Values) peer.Send(State(g));
             peer.Send(Report);
             foreach(var door in activeDoors) peer.Send(door.Snapshot);
@@ -81,6 +82,9 @@ namespace LastLecture
         }
         bool ReceiveInteraction(Peer peer,string line)
         {
+            if(line.StartsWith("u|") || line.StartsWith("q|") || line.StartsWith("Q|"))
+            { ReadEffort(peer,line); return true; }
+            if(line.StartsWith("z|") || line.StartsWith("Z|")) { ReadSwitch(peer,line); return true; }
             if(line.StartsWith("y|") || line.StartsWith("Y|")) { ReadGate(peer,line); return true; }
             if(line.StartsWith("g|") || line.StartsWith("K|")) { ReadGear(peer,line); return true; }
             if(line.StartsWith("j|") || line.StartsWith("J|")) { ReadCall(line,peer); return true; }
@@ -157,8 +161,10 @@ namespace LastLecture
         }
         void Departed(int id)
         {
+            radioOff.Remove(id); nextSpeakerNoise.Remove(id);
             if(Cutting==id) CutRequest(id,"stop");
             LeaveGear(id); Ladder.OnLeave(id);
+            foreach(var door in activeDoors) if(door.Pusher==id) ChangePush(door,id,false);
             foreach(var door in activeDoors) if(door.Holder==id) ChangeHold(door,id,false);
             foreach(string key in new List<string>(lockers.Keys))
                 if(lockers[key]==id) Reserve(key,id,false);
@@ -178,11 +184,12 @@ namespace LastLecture
         {
             if(!owner || !CampusWorld.LadderPickup) return;
             owner.CancelMovement();
+            radioOff.Clear(); nextSpeakerNoise.Clear();
             Cutting=-1; CutSeconds=0;
             ResetGear();
             echo=Silence=noise=0; Interrupted=false;
             foreach(var door in activeDoors)
-                if(door) { door.Holder=-1; door.Strength=door.Forced=door.Rest=0; }
+                if(door) { door.SetPush(-1,0); door.Holder=-1; door.Strength=door.Forced=door.Rest=0; }
             activeDoors.Clear();
             Ladder.Stop();
             lockers.Clear();

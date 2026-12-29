@@ -26,46 +26,45 @@ namespace LastLecture
                     }
                 }
             }
-            float rise=CampusLayout.Landing(0)/CampusLayout.MainSteps;
+            float rise=CampusLayout.FirstTurn(0)/CampusLayout.MainSteps;
             for(int i=0;i<CampusLayout.MainSteps;i++)
             {
-                float z=CampusLayout.StairStart-i*CampusLayout.MainTread,y=(i+.5f)*rise;
+                float z=CampusLayout.MainStart(0)-i*CampusLayout.MainTread(0),y=(i+.5f)*rise;
                 Detail(V(0,y,z+.006f),V(3.96f,rise-.008f,.009f),navy);
                 foreach(int s in Both)
                     Detail(V(s*(1.82f-.066f*i),y,z+.015f),V(.047f,rise-.009f,.01f),s>0?blue:red,Quaternion.Euler(0,0,s*21));
-                if(i==2 || i==5 || i==8)
-                    FrontText(i==8?"ДОРОГУ":i==5?"ОСИЛИТ":"ИДУЩИЙ",V(0,y,z+.021f),.136f,Color.white);
+                if(i==1 || i==4 || i==7)
+                    FrontText(i==7?"ДОРОГУ":i==4?"ОСИЛИТ":"ИДУЩИЙ",V(0,y,z+.021f),.108f,Color.white);
             }
-            Detail(V(0,3.04f,65.72f),V(10.84f,.38f,.46f),hallPlaster);
-            Detail(V(0,2.75f,65.86f),V(1.69f,.38f,.16f),chairMat);
-            FrontText("14:22",V(0,2.75f,65.95f),.29f,new Color(1,.15f,.08f));
+            Detail(V(0,3.04f,62.72f),V(10.84f,.38f,.46f),hallPlaster);
+            Detail(V(0,2.75f,62.86f),V(1.69f,.38f,.16f),chairMat);
+            FrontText("14:22",V(0,2.75f,62.95f),.29f,new Color(1,.15f,.08f));
             foreach(int s in Both)
             {
                 Cloakroom(s);
                 for(int f=0;f<4;f++)
                 {
                     float y=f*H,x=s*3.75f;
-                    Box("Шахта лифта",V(x,y+1.7f,62.1f),V(3.3f,H,7),hallPlaster);
-                    Detail(V(x,y+1.12f,65.64f),V(2.22f,2.24f,.08f),slate);
+                    float end=CampusLayout.MainStart(f);
+                    Box("Шахта лифта",V(x,y+1.7f,(58.6f+end)/2),V(3.3f,H,end-58.6f),hallPlaster);
+                    Detail(V(x,y+1.12f,end+.04f),V(2.22f,2.24f,.08f),slate);
                     foreach(int k in Both)
-                        Detail(V(x+k*.455f,y+1.07f,65.71f),V(.895f,2.14f,.07f),silver);
-                    Detail(V(x,y+2.42f,65.68f),V(.45f,.24f,.06f),chairMat);
-                    FrontText((f+1).ToString(),V(x,y+2.42f,65.72f),.14f,letterLight.color);
-                    Detail(V(x+s*1.23f,y+1.15f,65.63f),V(.145f,.31f,.09f),metal);
-                    Detail(V(x+s*1.23f,y+1.16f,65.69f),V(.057f,.057f,.037f),letterLight);
+                        Detail(V(x+k*.455f,y+1.07f,end+.11f),V(.895f,2.14f,.07f),silver);
+                    Detail(V(x,y+2.42f,end+.08f),V(.45f,.24f,.06f),chairMat);
+                    FrontText((f+1).ToString(),V(x,y+2.42f,end+.12f),.14f,letterLight.color);
+                    Detail(V(x+s*1.23f,y+1.15f,end+.03f),V(.145f,.31f,.09f),metal);
+                    Detail(V(x+s*1.23f,y+1.16f,end+.09f),V(.057f,.057f,.037f),letterLight);
                 }
                 Plant(V(s*9.67f,0,74.64f));
                 Bench(V(s*11.35f,0,71.01f),180);
-                for(int f=1;f<=3;f++)
-                {
-                    Detail(V(s*10.25f,f*H+1.63f,62.36f),V(.12f,1.5f,3.44f),oakPanel);
-                    Picture("Кампус",V(s*10.18f,f*H+1.63f,62.36f),Yaw(-s*90),3.29f,1.34f,campusPhotos[3+f]);
-                }
             }
-            ATM(3.14f,silver,red);
-            ATM(4.38f,slate,copper);
-            ATM(-3.78f,railGreen,ice);
-            HolidayTree(V(-6.48f,H,66.39f));
+            var hallFrame=frame;
+            frame*=Matrix4x4.TRS(V(-7.23f,0,65.19f),Yaw(90),Vector3.one);
+            ATM(-1.22f,silver,red);
+            ATM(0,slate,copper);
+            ATM(1.22f,railGreen,ice);
+            frame=hallFrame;
+            HolidayTree(V(-4.65f,H,66.39f));
             frame=old;
         }
 
@@ -98,7 +97,7 @@ namespace LastLecture
 
         static void ATM(float x,Material body,Material accent)
         {
-            Vector3 p=V(x,0,66.16f);
+            Vector3 p=V(x,0,0);
             Box("Банкомат",p+V(0,.94f,0),V(1.04f,1.88f,.83f),body);
             Detail(p+V(0,.46f,.43f),V(.91f,.82f,.04f),accent);
             Detail(p+V(0,1.3f,.44f),V(.78f,.64f,.08f),chairMat);
@@ -109,19 +108,68 @@ namespace LastLecture
             FrontText("БАНКОМАТ",p+V(0,1.75f,.43f),.083f,Color.white);
         }
 
+        static void NewYearDisplay(float x)
+        {
+            var sky=Mat(new Color(.105f,.34f,.78f),true);
+            Detail(V(x,1.9f,.09f),V(3.54f,2.01f,.14f),chairMat);
+            Detail(V(x,1.9f,.168f),V(3.45f,1.92f,.025f),sky);
+            FrontText("С НОВЫМ ГОДОМ",V(x,2.53f,.19f),.136f,Color.white);
+            FrontText("2027",V(x,1.91f,.19f),.71f,Color.white);
+            FrontText("НИЯУ МИФИ",V(x,1.23f,.19f),.115f,Color.white);
+            foreach(int s in Both)
+            for(int i=0;i<3;i++)
+            {
+                var point=V(x+s*(i==1?1.39f:1.13f),1.32f+.57f*i,.19f);
+                for(int j=0;j<3;j++)
+                    Detail(point,V(.018f,i==1?.36f:.2f,.008f),glow,Quaternion.Euler(0,0,60*j+15));
+                Orb(point,V(.066f,.066f,.032f),gold);
+            }
+        }
+
         static void Cloakroom(int s)
         {
             var old=frame;
-            // Frontage on the same line as Г-115 and Г-117. Leave a staff
-            // opening alongside the counter for the service window route.
             frame=Matrix4x4.Translate(V(s*10.8f,0,67.5f));
             float c=-s*.65f;
-            Box("Гардероб",V(c,.45f,-.27f),V(4.64f,.9f,.62f),walnut);
-            Box("Столешница гардероба",V(c,.93f,-.23f),V(4.73f,.075f,.81f),oakPanel);
-            Box("Фриз гардероба",V(0,2.84f,-.18f),V(6,.78f,.36f),walnut);
-            FrontText("ГАРДЕРОБ",V(c,2.76f,.015f),.19f,Color.white);
-            for(int j=-16;j<=16;j++) Detail(V(c+j*.14f,1.71f,-.28f),V(.018f,1.5f,.02f),silver);
-            for(int j=0;j<11;j++) Detail(V(c,1+j*.14f,-.28f),V(4.56f,.018f,.02f),silver);
+            // Keep the 1.3 m staff passage clear all the way to the escape window.
+            Box("Обшивка гардероба",V(c,1.61f,-.1f),V(4.7f,3.22f,.2f),walnut);
+            Box("Фрамуга гардероба",V(s*2.35f,2.77f,-.1f),V(1.3f,.9f,.2f),walnut);
+            for(int j=-3;j<=3;j++)
+                Detail(V(c+j*.668f,1.6f,.008f),V(.651f,3.2f,.021f),oakPanel);
+            foreach(float h in new[]{.12f,.79f,2.35f,3.12f})
+                Detail(V(c,h,.036f),V(4.7f,h==.12f?.23f:.052f,.05f),walnut);
+            foreach(float x in new[]{1.72f,2.92f})
+                Detail(V(s*x,1.16f,0),V(.085f,2.32f,.22f),walnut);
+            Detail(V(s*2.32f,2.32f,0),V(1.3f,.085f,.22f),walnut);
+            Detail(V(s*2.32f,2.62f,.046f),V(1.21f,.31f,.066f),walnut);
+            FrontText("ГАРДЕРОБ",V(s*2.32f,2.62f,.089f),.122f,Color.white);
+            Box("Открытая дверь гардероба",V(s*2.83f,1.14f,-.59f),V(.08f,2.28f,1.17f),walnut);
+            foreach(float h in new[]{.52f,1.64f})
+                Detail(V(s*2.78f,h,-.59f),V(.03f,.89f,.96f),oakPanel);
+            Detail(V(s*2.71f,1.03f,-.99f),V(.15f,.045f,.19f),silver);
+            if(s>0)
+            {
+                frame=Matrix4x4.TRS(V(7.7f,0,65.44f),Yaw(-90),Vector3.one);
+                Detail(V(0,1.61f,0),V(4.12f,3.22f,.07f),walnut);
+                for(int i=-3;i<=3;i++)
+                    Detail(V(i*.584f,1.61f,.041f),V(.57f,3.21f,.02f),oakPanel);
+                NewYearDisplay(0);
+            }
+            else
+            {
+                foreach(int j in Both)
+                {
+                    float x=c+j*.99f;
+                    Detail(V(x,1.64f,.051f),V(1.79f,1.25f,.065f),walnut);
+                    Detail(V(x,1.64f,.09f),V(1.66f,1.12f,.025f),rosewood);
+                    for(int i=-1;i<=1;i++)
+                    {
+                        Detail(V(x+i*.51f,1.64f,.111f),V(.44f,.72f,.022f),paper);
+                        for(int k=0;k<6;k++)
+                            Detail(V(x+i*.51f,1.82f-.066f*k,.126f),V(.32f,.022f,.009f),k==0?blue:slate);
+                    }
+                }
+            }
             for(int row=0;row<4;row++)
             {
                 float z=-1.52f-row*1.73f;

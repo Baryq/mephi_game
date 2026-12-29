@@ -1,0 +1,15 @@
+CAMPUS physical sills=1786
+CAMPUS А-100 / Б-100 checks=40/40
+CAMPUS singles=266 pairs=6
+CAMPUS book count=9
+CAMPUS page count=18
+CAMPUS closed lab doors=37 bridge supports=12
+CAMPUS rooms=202 checks=434/434 errors=0
+CAMPUS finished shots=110 errors=0
+Main campus previews saved.
+ACTIONS DONE stairs failures=0
+ACTIONS OK heavy full push
+ACTIONS OK locked lab handle
+ACTIONS OK handle moves
+ACTIONS OK locked handle returns
+ACTIONS DONE solo failures=0

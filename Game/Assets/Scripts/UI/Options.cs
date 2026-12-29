@@ -1,14 +1,51 @@
 ﻿using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace LastLecture
 {
     public sealed partial class CampusGame
     {
-        bool options;
+        bool options,video;
+        int displayWidth;
+        string mic;
+        string[] inputs=System.Array.Empty<string>();
+        float refreshAt;
+        void SetDisplay(int width)
+        {
+            displayWidth=width;
+            PlayerPrefs.SetInt("DisplayWidth",width);
+            Screen.SetResolution(width,width*9/16,Screen.fullScreenMode);
+            PlayerPrefs.Save();
+        }
+        void InputSelector(float x,float y)
+        {
+            if(Time.unscaledTime>=refreshAt)
+            {
+                inputs=Microphone.devices;
+                refreshAt=Time.unscaledTime+2;
+            }
+            int current=System.Array.IndexOf(inputs,mic);
+            string label=mic==""?"По умолчанию":mic;
+            ui.Text("Микрофон",x,y,160,26,18,Ivory,ui.Bold);
+            string state=inputs.Length==0?"Нет устройств":current<0 && mic!=""?"Не подключён":(current+2)+" / "+(inputs.Length+1);
+            ui.Text(state,x+163,y,241,26,15,Muted,ui.Mono,TextAnchor.MiddleRight);
+            int step=0;
+            if(ui.Button("<",x,y+28,37,35)) step=-1;
+            if(ui.Button(">",x+367,y+28,37,35)) step=1;
+            if(step!=0)
+            {
+                int next=(current+1+step+inputs.Length+1)%(inputs.Length+1);
+                mic=next==0?"":inputs[next-1];
+                PlayerPrefs.SetString("VoiceInput",mic);
+                PlayerPrefs.Save();
+            }
+            ui.Fill(x+42,y+28,320,35,Fade(Ivory,.06f));
+            ui.Center(label,x+46,y+27,312,37,label.Length>35?13:16,Ivory);
+        }
         const float DefaultMusicVolume=.18f;
         const int DefaultFrameLimit=60;
-        static readonly int[] frameLimits={60,90,120,0};
-        static readonly string[] frameLabels={"60","90","120","VSync"};
+        static readonly int[] frameLimits={30,45,60,90,120,0};
+        static readonly string[] frameLabels={"30","45","60","90","120","VSync"};
         static readonly string[] shadowLabels={"Выкл.","Простые","Мягкие"};
         const int DefaultShadows=1;
         internal static void SetShadows(int mode)
@@ -22,6 +59,22 @@ namespace LastLecture
         void SetFrameLimit(int limit)
         {
             frameLimit=limit;
+            RefreshFrameLimit();
+        }
+        void OnApplicationFocus(bool focused)
+        {
+            if(!Application.isBatchMode) ApplyFrameLimit(focused,Player && Playing);
+        }
+        void RefreshFrameLimit()
+        {
+            ApplyFrameLimit(Application.isBatchMode || Application.isFocused,Player && Playing);
+        }
+        void ApplyFrameLimit(bool focused,bool playing)
+        {
+            // Keep the host, voice playback and timers ticking when tabbed out.
+            // Only the expensive render pass is skipped on two of three updates.
+            int limit=focused && playing?frameLimit:30;
+            OnDemandRendering.renderFrameInterval=focused?1:3;
             // On desktop VSync overrides targetFrameRate. Use only one limiter.
             QualitySettings.vSyncCount=limit==0?1:0;
             Application.targetFrameRate=limit==0?-1:limit;
@@ -36,6 +89,11 @@ namespace LastLecture
         internal static float EffectLevel=1,VoiceLevel=1;
         void LoadOptions()
         {
+            mic=PlayerPrefs.GetString("VoiceInput","");
+            displayWidth=PlayerPrefs.GetInt("DisplayWidth",Screen.width==2560?2560:1920);
+            if(PlayerPrefs.HasKey("DisplayWidth") && !Application.isBatchMode &&
+                System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-screen-width")<0 && Screen.width!=displayWidth)
+                Screen.SetResolution(displayWidth,displayWidth*9/16,Screen.fullScreenMode);
             int limit=PlayerPrefs.GetInt("FrameLimit",DefaultFrameLimit);
             SetFrameLimit(System.Array.IndexOf(frameLimits,limit)>=0?limit:DefaultFrameLimit);
             SetShadows(Mathf.Clamp(PlayerPrefs.GetInt("ShadowMode",DefaultShadows),0,2));
@@ -77,24 +135,40 @@ namespace LastLecture
         {
             float previousMusic=musicVolume;
             float before=volume,look=sensitivity,sound=EffectLevel,chat=VoiceLevel;
-            OptionSlider("Общая громкость",Mathf.RoundToInt(volume*100)+" %",x,y,ref volume,0,1);
-            OptionSlider("Музыка",Mathf.RoundToInt(musicVolume*100)+" %",x,y+50,ref musicVolume,0,1);
-            musicVolume=Mathf.Round(musicVolume*100)/100f;
-            OptionSlider("Звуковые эффекты",Mathf.RoundToInt(EffectLevel*100)+" %",x,y+100,ref EffectLevel,0,1);
-            OptionSlider("Голоса игроков",Mathf.RoundToInt(VoiceLevel*100)+" %",x,y+150,ref VoiceLevel,0,1);
-            OptionSlider("Чувствительность мыши",(sensitivity/2.4f).ToString("0.00")+" ×",x,y+200,ref sensitivity,.3f,6);
-            int selected=frameLimit;
-            ui.Text("Лимит FPS",x,y+254,130,32,20,Ivory,ui.Bold);
-            for(int i=0;i<frameLimits.Length;i++)
-                if(ui.Button(frameLabels[i],x+132+i*70,y+254,65,32,frameLimit==frameLimits[i]))
-                    selected=frameLimits[i];
-            int shadows=(int)QualitySettings.shadows;
-            ui.Text("Тени",x,y+292,110,32,20,Ivory,ui.Bold);
-            for(int i=0;i<shadowLabels.Length;i++)
-                if(ui.Button(shadowLabels[i],x+113+i*100,y+292,95,32,shadows==i))
-                    shadows=i;
+            int selected=frameLimit,shadows=(int)QualitySettings.shadows;
+            if(ui.Button("ЗВУК",x,y,196,33,!video)) video=false;
+            if(ui.Button("ЭКРАН И МЫШЬ",x+204,y,200,33,video)) video=true;
+            y+=46;
+            if(!video)
+            {
+                OptionSlider("Общая громкость",Mathf.RoundToInt(volume*100)+" %",x,y,ref volume,0,1);
+                OptionSlider("Музыка",Mathf.RoundToInt(musicVolume*100)+" %",x,y+50,ref musicVolume,0,1);
+                musicVolume=Mathf.Round(musicVolume*100)/100f;
+                OptionSlider("Звуковые эффекты",Mathf.RoundToInt(EffectLevel*100)+" %",x,y+100,ref EffectLevel,0,1);
+                OptionSlider("Голоса игроков",Mathf.RoundToInt(VoiceLevel*100)+" %",x,y+150,ref VoiceLevel,0,1);
+                InputSelector(x,y+206);
+            }
+            else
+            {
+                ui.Text("Разрешение",x,y,404,30,20,Ivory,ui.Bold);
+                if(ui.Button("1920 × 1080",x,y+37,196,39,displayWidth==1920)) SetDisplay(1920);
+                if(ui.Button("2560 × 1440",x+204,y+37,200,39,displayWidth==2560)) SetDisplay(2560);
+                ui.Text("Лимит FPS",x,y+99,97,32,17,Ivory,ui.Bold);
+                for(int i=0;i<frameLimits.Length;i++)
+                    if(ui.Button(frameLabels[i],x+100+i*48,y+99,frameLimits[i]==0?64:44,32,frameLimit==frameLimits[i]))
+                        selected=frameLimits[i];
+                ui.Text("Тени",x,y+148,110,32,20,Ivory,ui.Bold);
+                for(int i=0;i<shadowLabels.Length;i++)
+                    if(ui.Button(shadowLabels[i],x+113+i*100,y+148,95,32,shadows==i))
+                        shadows=i;
+                OptionSlider("Чувствительность мыши",(sensitivity/2.4f).ToString("0.00")+" ×",x,y+200,ref sensitivity,.3f,6);
+            }
+            y-=46;
             if(ui.Button("ВЕРНУТЬ ПО УМОЛЧАНИЮ",x,y+330,408,38))
             {
+                mic="";
+                PlayerPrefs.SetString("VoiceInput","");
+                SetDisplay(1920);
                 volume=EffectLevel=VoiceLevel=1;
                 sensitivity=2.4f;
                 musicVolume=DefaultMusicVolume;

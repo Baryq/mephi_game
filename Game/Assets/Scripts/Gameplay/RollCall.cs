@@ -108,7 +108,7 @@ namespace LastLecture
         void DrawCall(float c,float h)
         {
             if(Visiting) return;
-            bool nearby=Mathf.Abs(Player.position.y)<2.4f && Vector3.Distance(Player.position,RollDoor)<14;
+            bool nearby=Mathf.Abs(Player.position.y-RollDoor.y)<2.4f && Vector3.Distance(Player.position,RollDoor)<14;
             if(!nearby || Answered) return;
             string line=nearby && !Answered ? (Calling ?
                 (!NearBook ? "Вернись к тетради" : session.Interrupted?"Шум или патруль рядом":Pose==StudentPose.Stand?"Ctrl   Присесть   /   H   Под парту":"Сохраняй тишину  ·  "+Mathf.CeilToInt(8-session.Silence)+" с") :

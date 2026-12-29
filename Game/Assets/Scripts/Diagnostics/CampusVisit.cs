@@ -10,7 +10,7 @@ namespace LastLecture
         int wing,level;
         // The last benches are nearly a storey above the door, still on floor 1.
         static int VisitLevel(Vector3 p) =>
-            Mathf.Abs(Mathf.Abs(p.x)-40)<9 && p.z>24 && p.z<42
+            Mathf.Abs(Mathf.Abs(p.x)-40)<9 && p.z>CampusLayout.SpurCenter-9 && p.z<CampusLayout.SpurBack
                 ? 0 : Mathf.RoundToInt(p.y/CampusLayout.StoreyHeight);
         void Start()
         {
@@ -25,6 +25,7 @@ namespace LastLecture
         void Update()
         {
             if(!game.Playing) return;
+            if(Input.GetKeyDown(KeyCode.F9)) game.FastVisit=!game.FastVisit;
             if(Input.GetKeyDown(KeyCode.F1)) legend=!legend;
             if(Input.GetKeyDown(KeyCode.F6) || Input.GetKeyDown(KeyCode.F7))
             {
@@ -47,9 +48,10 @@ namespace LastLecture
             }
             if(jump)
             {
+                if(wing==1 || wing==2 || (wing==3 && Input.GetKeyDown(KeyCode.F5))) level=Mathf.Max(1,level);
                 float y=level*CampusLayout.StoreyHeight+.1f;
                 Vector3 p=wing==0?new Vector3(0,y,level==0?73.1f:CampusLayout.MainAxis):
-                    wing==3?new Vector3(44,y,6):new Vector3(wing==1?99:-99,y,69);
+                    wing==3?CampusLayout.Fifty(game.Player.position.x<0 && !Input.GetKeyDown(KeyCode.F5)?-48:48,y,level==0?3:5):new Vector3(wing==1?99:-99,y,69);
                 game.Teleport(p);
             }
         }
@@ -64,7 +66,7 @@ namespace LastLecture
             GUI.Box(new Rect(Screen.width/2f-350,Screen.height-168,700,64),
                 "ОСМОТР     /     этаж "+floor+"      X "+p.x.ToString("F1")+"     Z "+p.z.ToString("F1")+
                 "\nF2   Г      F3   А      F4   Б      F5   50      PgUp / PgDn   этаж      F1   скрыть"+
-                "\nF6   А-100      F7   Б-100      Shift + F6 / F7   начало перехода",style);
+                "\nF6   А-100      F7   Б-100      Shift + F6 / F7   начало перехода    F9   скорость "+(game.FastVisit?"×2,5":"×1"),style);
         }
     }
 }

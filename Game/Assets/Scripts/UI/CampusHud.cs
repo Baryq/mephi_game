@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace LastLecture
@@ -287,10 +287,10 @@ namespace LastLecture
             {
                 ui.Art("Ribbon",c-294,h*.56f,588,36,Fade(Ink,.87f));
                 ui.Center(actionHint??(session.Occupied(cabinet.Id)?"Шкаф занят":"H   Спрятаться в шкафу"),c-270,h*.56f,540,36,18,Gold,ui.Bold);
-                if(holding && !awaitingHold)
+                if(holding && !awaitingHold || Leaning && !awaitingPush)
                 {
                     ui.Fill(c-126,h*.56f+36,252,4,Ink);
-                    ui.Fill(c-126,h*.56f+36,252*(1-PoseTime),4,PoseTime>.72f?Alarm:Gold);
+                    ui.Fill(c-126,h*.56f+36,252*(Leaning?PoseTime:1-PoseTime),4,!Leaning && PoseTime>.72f?Alarm:Gold);
                 }
             }
             if(cutting && session.Cutting==session.Self)
@@ -312,11 +312,12 @@ namespace LastLecture
                 ui.Art("Ribbon",c-288,y,576,38,Fade(Ink,.9f*Mathf.Clamp01((NoticeUntil-Time.time)*3)));
                 ui.Center(Notice,c-270,y,540,37,18,Fade(Ivory,Mathf.Clamp01((NoticeUntil-Time.time)*3)));
             }
-            if(voice && (voice.Receiving || Mobile(Equipped)))
+            if(voice && session.HasPhone && (voice.Receiving || Mobile(Equipped) || Hidden || motion==StudentPose.UnderDesk))
             {
-                string radio=voice.Sending?"РАЦИЯ   •   ПЕРЕДАЧА":voice.Receiving?"РАЦИЯ   •   ПРИЁМ":
-                    session.RadioPartner(session.Self)<0?"РАЦИЯ   /   Нет второго абонента":
-                    !voice.Active?"РАЦИЯ   /   Микрофон выключен":"B   Удерживать для передачи";
+                string radio=!session.RadioOn?"Рация выключена   /   N   Включить":voice.Sending?"РАЦИЯ   •   ПЕРЕДАЧА":voice.Receiving?"РАЦИЯ   •   ПРИЁМ   /   N   Выкл.":
+                    Hidden || motion==StudentPose.UnderDesk?"Рация включена   /   N   Выключить":
+                    session.RadioPartner(session.Self)<0?"Нет связи   /   N   Выключить рацию":
+                    !voice.Active?"Микрофон выкл.   /   N   Выключить рацию":"B   Передача    /    N   Выключить рацию";
                 ui.Center(radio,c-232,h-161,464,28,17,voice.Receiving || voice.Sending?Safe:Ivory,ui.Bold);
             }
             if(Equipped!=null && !Busy && !session.Ladder.Carrying)
@@ -329,7 +330,7 @@ namespace LastLecture
             if(!Busy && !session.Ladder.Carrying)
             {
                 ui.Key("TAB",31,h-58,44);
-                ui.Text("ИНВЕНТАРЬ",86,h-62,160,29,17,Ivory,ui.Bold);
+                ui.Text("ИНВЕНТАРЬ",86,h-62,124,29,17,Ivory,ui.Bold);
             }
             ui.Art("Mic",w-103,h-60,25,26,voice.Active?Safe:Ivory);
             ui.Key("V",w-65,h-58);

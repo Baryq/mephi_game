@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using System.Collections.Generic;
 
 namespace LastLecture
@@ -15,11 +15,13 @@ namespace LastLecture
         public bool Won { get; private set; }
         public Transform Player { get; private set; }
         public Camera View { get; private set; }
+        internal CampusVisibility Visibility { get; private set; }
         public Light Torch { get; private set; }
         public readonly string[] Slots = new string[4];
         public int Selected=-1;
         public string Equipped => Selected>=0 && Selected<Slots.Length ? Slots[Selected] : null;
         internal bool Visiting { get; set; }
+        internal bool FastVisit { get; set; } = true;
         public bool Playing => !paused && !Won;
         public bool LadderPlaced => session && session.Ladder.Installed;
         internal LocalSession Session => session;
@@ -68,11 +70,14 @@ namespace LastLecture
         internal void BeginMatch()
         {
             if(Player) return;
+            ReleaseStudio();
             if(titleCamera) { titleCamera.gameObject.SetActive(false); Destroy(titleCamera.gameObject); }
             if(shade) Destroy(shade);
             ui?.ReleaseTitle();
             PlayerPrefs.Save();
             options=false;
+            var cameraObject = new GameObject("First person camera");
+            Visibility=cameraObject.AddComponent<CampusVisibility>();
             CampusWorld.Build(this);
             var player = new GameObject("Player");
             Player = player.transform;
@@ -83,7 +88,6 @@ namespace LastLecture
             Steps=player.AddComponent<Footsteps>();
             controller.height = 1.8f; controller.center = new Vector3(0,.9f,0);
             controller.stepOffset = .36f; controller.radius = .32f;
-            var cameraObject = new GameObject("First person camera");
             cameraObject.transform.SetParent(Player, false);
             cameraObject.transform.localPosition = new Vector3(0,1.58f,0);
             View = cameraObject.AddComponent<Camera>();
@@ -122,10 +126,12 @@ namespace LastLecture
 
         void Lock(bool value)
         {
+            StopPush();
             EndCut();
             ReleaseDoor();
             if(value && paused && options) PlayerPrefs.Save();
             paused = !value;
+            RefreshFrameLimit();
             inventory=false;
             KeyProgress=0;
             focus=null;
@@ -308,6 +314,7 @@ namespace LastLecture
             if(TraversalInput()) return;
             bool quiet=crouch || Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             float speed = crouch ? 1.6f : quiet ? 2 : 4.2f;
+            if(Visiting && FastVisit) speed*=2.5f;
             Vector3 move = Vector3.ClampMagnitude(Player.right*Input.GetAxisRaw("Horizontal") + Player.forward*Input.GetAxisRaw("Vertical"),1);
             if(session.Ladder.Carrying) { move=session.Ladder.Limit(move); speed=Mathf.Min(speed,2.65f); }
             if (controller.isGrounded && velocity < 0) velocity = -2;
@@ -353,6 +360,12 @@ namespace LastLecture
                 if(door && door.IsCabinet && door.CanEnter(Player.position)) cabinet=door;
                 DoorInput(door);
                 if(holding) return;
+                if(door && door.Heavy && !door.Locked && !door.IsOpen && ForwardUse &&
+                    door.Pusher<0 && door.WithinReach(Player.position))
+                {
+                    TryDoor(door);
+                    if(pressing) return;
+                }
             }
             if(cabinet && Input.GetKeyDown(KeyCode.H)) { HideIn(cabinet); return; }
             if(canKey && Input.GetKey(KeyCode.E))
@@ -405,7 +418,7 @@ namespace LastLecture
         public string Kind, Id;
         public RestroomStall Stall;
         public HingedDoor Door;
-        public string Prompt => Kind=="gate"?CampusGame.Instance.GatePrompt:Kind=="device"?"Взять · "+Id:Kind=="key"?"Подобрать ключ КПП":Door ? (Door.Locked?"Двери закрыты":(Door.IsOpen?"Закрыть":"Открыть")+(Door.IsCabinet?" шкаф":" дверь")) : Kind=="flashlight"?"Подобрать фонарик":
+        public string Prompt => Kind=="gate"?CampusGame.Instance.GatePrompt:Kind=="device"?"Взять · "+Id:Kind=="key"?"Подобрать ключ КПП":Door ? Door.Prompt : Kind=="flashlight"?"Подобрать фонарик":
             Kind=="book" && Id=="2-0" && !CampusGame.Instance.Answered && !CampusGame.Instance.Visiting?"Перекличка":
             Kind=="book"?"Подобрать тетрадь":Kind=="page"?"Подобрать страницу":
             Kind=="cloak"?"Надеть защитный плащ":Kind=="toilet"?"Сбросить радиацию":Kind=="power"?CampusGame.Instance.GeneratorPrompt(this):

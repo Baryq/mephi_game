@@ -33,12 +33,19 @@ namespace LastLecture
         }
         static void Rail(Vector3 a,Vector3 b,float w,Material mat)
             => Detail((a+b)*.5f,V(w,w,(b-a).magnitude),mat,Quaternion.LookRotation(b-a));
-        static void FlushDetails()
+        static void FlushDetails(CampusVisibility visibility)
         {
+            var standard=Shader.Find("Standard");
             foreach(var pair in details)
             {
                 int vertices=0;
-                foreach(var piece in pair.Value) vertices+=piece.mesh.vertexCount;
+                bool opaque=(pair.Key.layer==0 || pair.Key.layer==IndoorFixtures) &&
+                    pair.Key.material && pair.Key.material.shader==standard && pair.Key.material.renderQueue<=2000;
+                foreach(var piece in pair.Value)
+                {
+                    vertices+=piece.mesh.vertexCount;
+                    if(opaque && piece.mesh==unitBox) visibility.AddBox(piece.transform);
+                }
                 var m=new Mesh();
                 if(vertices>=65535) m.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
                 m.CombineMeshes(pair.Value.ToArray(),true,true);
@@ -50,6 +57,7 @@ namespace LastLecture
                 renderer.sharedMaterial=pair.Key.material;
                 if(g.layer==SmallDetails)
                     renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                visibility.Track(renderer,renderer.bounds);
             }
             details.Clear();
         }
@@ -159,6 +167,7 @@ namespace LastLecture
             var save=frame; frame=Matrix4x4.TRS(p,Yaw(yaw),Vector3.one);
             int theme=block==0?(level==1?0:2):block==1?(level==1?1:3):block==2?2:0;
             if(block==0) theme=level==1?(p.x<0?0:5):level==2?5:4;
+            if(block==2) theme=level==1?1:4;
             if(block==3 && level==3 && p.x>0) theme=3;
             int n=Mathf.CeilToInt(length/4);
             bool ducts=block==1;
@@ -227,6 +236,47 @@ namespace LastLecture
             QueueGeometry(unitOrb,Matrix4x4.TRS(frame.MultiplyPoint3x4(p),
                 frame.rotation*Quaternion.Euler(0,0,tilt),size),mat,detailLayer);
         }
+        // A folded blade with a drooping tip, visible from both sides of the gallery.
+        static Mesh galleryLeaf;
+        static Mesh MakeGalleryLeaf()
+        {
+            var vertices=new Vector3[54];
+            var indices=new List<int>();
+            for(int face=0;face<2;face++)
+            for(int i=0;i<=8;i++)
+            {
+                float t=i/8f, w=.19f*Mathf.Sin(Mathf.PI*t);
+                int n=face*27+i*3;
+                for(int j=-1;j<=1;j++)
+                    vertices[n+1+j]=V((1-face*2)*j*w,1.95f*t-1.6f*t*t-Mathf.Abs(j)*w*.36f,t);
+                if(i==0) continue;
+                for(int k=n;k<n+2;k++) indices.AddRange(new[]{k-3,k,k+1,k-3,k+1,k-2});
+            }
+            var mesh=new Mesh {vertices=vertices,triangles=indices.ToArray()};
+            mesh.RecalculateNormals();
+            return mesh;
+        }
+
+        static void GalleryPlant(Vector3 p,int seed)
+        {
+            if(!galleryLeaf) galleryLeaf=MakeGalleryLeaf();
+            Box("Кашпо галереи",p+V(0,.35f,0),V(.74f,.7f,.74f),slate);
+            Detail(p+V(0,.68f,0),V(.8f,.1f,.8f),metal);
+            Detail(p+V(0,.74f,0),V(.7f,.025f,.7f),bark);
+            for(int i=0;i<32;i++)
+            {
+                float level=i%4, a=i*137.5f+seed*17;
+                var dir=Yaw(a)*Vector3.forward;
+                var stem=p+dir*.17f+Vector3.up*.71f;
+                var crown=stem+dir*(.32f-.075f*level)+Vector3.up*(.27f+level*.37f);
+                Rail(stem,crown,.034f,needles);
+                // Keep the low tips at the edge of the tactile strip, below the sight line.
+                float span=(.92f-.105f*level)*(dir.z>0?.36f:1);
+                var pose=Matrix4x4.TRS(crown,Yaw(a)*Quaternion.Euler(-level*9,0,0),V(1,.79f+.09f*level,span));
+                QueueGeometry(galleryLeaf,frame*pose,i%3==0?needles:leaf,detailLayer);
+            }
+        }
+
         static void Plant(Vector3 p)
         {
             Box("Кашпо",p+V(0,.26f,0),V(.51f,.52f,.51f),slate);

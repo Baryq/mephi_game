@@ -4,63 +4,98 @@ namespace LastLecture
 {
     public static partial class CampusWorld
     {
+        // Continuous high collision volumes also stop jumps from sills.
+        // Visible metal railings only occupy the gaps between buildings.
+        static void Perimeter()
+        {
+            const float edge=CampusLayout.CampusSide, rear=CampusLayout.DiningRear, front=CampusLayout.FrontLimit;
+            void Edge(Vector3 center,float angle,float length,bool visible)
+            {
+                var old=frame;
+                frame*=Matrix4x4.TRS(center,Yaw(angle),Vector3.one);
+                if(!visible)
+                    Box("Граница кампуса",V(0,7,.2f),V(length+1,26,.4f),metal).GetComponent<Renderer>().enabled=false;
+                else
+                {
+                    Detail(V(0,.15f,0),V(length,.6f,.29f),stone);
+                    foreach(float y in new[]{.51f,2.12f}) Detail(V(0,y,0),V(length,.074f,.09f),slate);
+                    int n=Mathf.CeilToInt(length/2.5f);
+                    for(int i=0;i<=n*12;i++)
+                    {
+                        bool post=i%12==0;
+                        float t=post?.114f:.029f;
+                        Detail(V(length*(i/(12f*n)-.5f),1.31f,0),V(t,post?1.95f:1.72f,t),post?slate:metal);
+                    }
+                }
+                frame=old;
+            }
+            // Follow both projecting wings, keeping the courtyard between them empty.
+            foreach(int s in Both)
+            {
+                float back=CampusLayout.RearBoundary(s*41);
+                Edge(V(s*(edge+56)/2,0,rear),180,edge-56,false);
+                Edge(V(s*41,0,back),180,30,false);
+                Edge(V(s*26,0,(rear+back)/2),-90*s,rear-back,false);
+                Edge(V(s*56,0,(rear+back)/2),90*s,rear-back,false);
+            }
+            Edge(V(0,0,rear),180,52,false);
+            Edge(V(0,0,rear),180,52,true);
+            Edge(V(0,0,front),0,2*edge,false);
+            foreach(int s in Both)
+            {
+                Edge(V(s*edge,0,(front+rear)/2),s*90,front-rear,false);
+                Edge(V(s*edge,0,rear/2),s*90,-rear,true);
+                Edge(V(s*edge,0,(front+94)/2),s*90,front-94,true);
+                Edge(V(s*(edge+56)/2,0,rear),180,edge-56,true);
+                Edge(V(s*(edge+43.5f)/2,0,front),0,edge-43.5f,true);
+            }
+        }
+
         static void CampusGrounds()
         {
             // Courtyard service drives line up with the underpasses in photos 97 and 22.
-            // Leave a real cut in the ground for the lower flights and the undercroft.
-            // Cut out both halls and the descending end of each glass link.
+            // Continuous soil below all exterior surfaces. Only the basement stairs
+            // descend below grade. Keep their footprint clear.
             void Lawn(float left,float right,float from,float to)
-                => Box("Кампус",V((left+right)/2,-.205f,(from+to)/2),V(right-left,.17f,to-from),grass);
-            Lawn(-170,170,-98.5f,21.6f);
-            // Recesses for the four low thresholds beyond the auditoriums.
-            Lawn(-31,31,21.6f,24);
+            {
+                Box("Кампус",V((left+right)/2,-.32f,(from+to)/2),V(right-left,.4f,to-from),grass);
+            }
+            const float edge=CampusLayout.CampusSide;
+            Lawn(26,56,CampusLayout.CanteenBoundary,CampusLayout.DiningRear);
+            Lawn(-56,-26,CampusLayout.OfficeBoundary,CampusLayout.DiningRear);
+            Lawn(-edge,edge,CampusLayout.DiningRear,56);
+            Lawn(-edge,-7.8f,56,67.5f);
+            Lawn(7.8f,edge,56,67.5f);
+            Lawn(-edge,edge,67.5f,CampusLayout.FrontLimit);
+            // Keep the central crossing clear of the library and the vehicle gate at 50.
+            Box("Заезд к воротам",V(0,-.093f,16.11f),V(8.4f,.12f,6.22f),asphalt);
+            Box("Проход у библиотеки",V(0,-.09f,20.05f),V(20,.12f,1.7f),asphalt);
             foreach(int s in Both)
             {
-                Lawn(s*109.5f-60.5f,s*109.5f+60.5f,21.6f,24);
-                Lawn(s*40-7.08f,s*40+7.08f,21.6f,24);
+                Box("Аллея",V(s*45.75f,-.09f,18.85f),V(71.5f,.12f,6.6f),asphalt);
+                Box("Подход к 50",V(s*6.4f,-.09f,17.35f),V(7.2f,.12f,3.7f),asphalt);
             }
-            Lawn(-31,31,24,42);
-            Lawn(-38.5f,38.5f,42,45);
-            Lawn(-170,170,45,53);
+            Perimeter();
             foreach(int s in Both)
             {
-                Lawn(s*109.5f-60.5f,s*109.5f+60.5f,24,42);
-                Lawn(s*105.75f-64.25f,s*105.75f+64.25f,42,45);
-            }
-            Box("Кампус",V(0,-.205f,117.75f),V(340,.17f,61.5f),grass);
-            foreach(int s in Both)
-            {
-                Lawn(s*91.9f-78.1f,s*91.9f+78.1f,53,70.5f);
-                Lawn(s*39.9f-26.1f,s*39.9f+26.1f,70.5f,87);
-                Lawn(s*121-49,s*121+49,70.5f,87);
-                Lawn(s*69-3,s*69+3,83,87);
-            }
-            Box("Аллея",V(0,-.09f,18.8f),V(163,.12f,5.6f),asphalt);
-            Box("Вход в 50",V(0,-.08f,16),V(6,.12f,4),paving);
-            for(int i=0;i<17;i++)
-            {
-                LandscapeTree(V(-127+i*15,-.11f,-58-Mathf.Cos(i*2)*4),300+i,true);
-                LandscapeTree(V(-118+i*15,-.11f,-68),340+i,i%3!=1);
-            }
-            foreach(int s in Both)
-            {
-                Box("Дорога под переходом",V(s*80,-.08f,42),V(14,.14f,141),asphalt);
+                Box("Дорога под переходом",V(s*80,-.08f,48),V(14,.14f,128),asphalt);
                 Box("Тротуар",V(s*65,-.093f,104),V(45,.14f,9),paving);
-                Box("Подход к корпусу",V(s*80,-.065f,63),V(16,.12f,4),stone);
-                Box("Подход к корпусу",V(s*68,-.064f,6),V(24,.12f,4),stone);
+                Box("Подход к корпусу",V(s*80,-.065f,CampusLayout.JunctionDoorZ(s)),V(16,.12f,4),stone);
+                Box("Подход к корпусу",V(s*68,-.064f,CampusLayout.DiningDoorZ),V(24,.12f,4),stone);
                 Box("Подход к торцу",V(s*84,-.064f,CampusLayout.EndDoorZ),V(8,.12f,4),stone);
                 Box("Тротуар",V(s*69,-.067f,86.75f),V(6,.12f,7.5f),paving);
                 Box("Аллея у Г",V(s*40,-.088f,84),V(52,.12f,6),asphalt);
-                for(int i=0;i<6;i++)
+                for(int i=0;i<3;i++)
                 {
-                    LandscapeTree(V(s*(63+2*(i%2)),0,-37+i*6),380+i+s,true);
-                    LandscapeTree(V(s*85,-.10f,-41+i*5),400+i+s,true);
+                    LandscapeTree(V(s*(63+2*(i%2)),0,-12+i*4),380+i+s,true);
+                    LandscapeTree(V(s*85,-.10f,-12+i*4),400+i+s,true);
                 }
                 for(int i=0;i<4;i++)
                 {
-                    float z=26+i*10;
-                    Box("Бордюр",V(s*72.8f,.035f,z),V(.19f,.17f,9.96f),limestone);
-                    Box("Бордюр",V(s*86.93f,.035f,z),V(.19f,.17f,9.96f),limestone);
+                    float start=21.02f+i*10;
+                    float end=Mathf.Min(start+9.96f,CampusLayout.JunctionDoorZ(s)-2);
+                    foreach(float x in new[]{72.8f,86.93f})
+                        Box("Бордюр",V(s*x,.035f,(start+end)/2),V(.19f,.17f,end-start),limestone);
                 }
                 foreach(float z in new[]{63.5f,68.7f})
                 {
@@ -82,8 +117,8 @@ namespace LastLecture
                     Lamp(V(s*73,4.72f,z),false);
                     Bench(V(s*72,0,z+2),90*s);
                 }
-                for(int i=0;i<9;i++) LandscapeTree(V(s*117,-.12f,6+i*11),220+i,true);
             }
+            frame*=Matrix4x4.Translate(V(0,0,CampusLayout.GateZ-147));
             // Low checkpoint building seen from the square. Leave the key gate clear.
             foreach(int s in Both)
             {

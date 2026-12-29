@@ -49,6 +49,13 @@ public static class RoomReport
         Directory.CreateDirectory(directory);
         File.WriteAllText(Path.Combine(directory,"room-dimensions.csv"),csv.ToString(),new UTF8Encoding(true));
         string template=File.ReadAllText(Path.Combine(Application.dataPath,"Editor/CampusPlan.txt"));
+        var doors=new List<string>();
+        foreach(var room in CampusLayout.Facilities())
+        {
+            var offsets=Array.ConvertAll(room.Entrances,x=>x.ToString("0.##",CultureInfo.InvariantCulture));
+            doors.Add("'"+room.Number+"':["+string.Join(",",offsets)+"]");
+        }
+        template=template.Replace("/*DOORS*/","{"+string.Join(",",doors)+"}");
         File.WriteAllText(Path.Combine(directory,"Campus.html"),
             template.Replace("<!--ROOMS-->",csv.ToString().Trim().Replace("&","&amp;").Replace("<","&lt;")));
         Debug.Log("Exported "+count+" rooms to "+directory);

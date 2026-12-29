@@ -1,8 +1,8 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 namespace LastLecture
 {
-    internal enum StudentPose { Stand, Duck, Jump, Brace, Vault, Boost, Climb, Enter, Hidden, Leave, Carry, Repair, Hold, UnderDesk }
+    internal enum StudentPose { Stand, Duck, Jump, Brace, Vault, Boost, Climb, Enter, Hidden, Leave, Carry, Repair, Hold, UnderDesk, Push }
 
     public sealed partial class CampusGame
     {
@@ -15,8 +15,8 @@ namespace LastLecture
         bool outside, waitingForLocker, braced, doorClosed;
         string actionHint;
         internal bool Hidden => motion==StudentPose.Hidden;
-        bool Busy => motion!=StudentPose.Stand || waitingForLocker || repairing || holding;
-        internal StudentPose Pose => holding ? StudentPose.Hold : motion!=StudentPose.Stand ? motion : repairing ? StudentPose.Repair :
+        bool Busy => motion!=StudentPose.Stand || waitingForLocker || repairing || holding || pressing;
+        internal StudentPose Pose => Leaning ? StudentPose.Push : holding || pressing ? StudentPose.Hold : motion!=StudentPose.Stand ? motion : repairing ? StudentPose.Repair :
             session.Ladder.Carrying ? StudentPose.Carry : braced ? StudentPose.Brace :
             crouch ? StudentPose.Duck : velocity>0 ? StudentPose.Jump : StudentPose.Stand;
         internal float PoseTime { get; private set; }
@@ -40,6 +40,7 @@ namespace LastLecture
         {
             actionHint=null;
             braced=false;
+            if(pressing) { WorkDoor(); return true; }
             if(motion==StudentPose.UnderDesk) { UpdateDesk(Time.deltaTime); return true; }
             if(holding) { UpdateHold(); return true; }
             if(repairing) { UpdateRepair(); return true; }
@@ -107,7 +108,7 @@ namespace LastLecture
             bool high=window.Access==Access.Boost, ladder=window.Access==Access.Ladder;
             if(ladder && !LadderPlaced || high && enter && (crouch || !session.CanBoost(window))) return false;
             var target=window.Sill+Vector3.forward*(enter?1.12f:ladder?-1.85f:-1.12f);
-            target.y=enter && ladder ? CampusLayout.StoreyHeight : 0;
+            target.y=window.Floor(!enter);
             if(!Physics.Raycast(target+Vector3.up*.45f,Vector3.down,out var floor,.95f) ||
                 Physics.CheckCapsule(floor.point+Vector3.up*.36f,floor.point+Vector3.up*1.5f,.29f))
             { Message("За окном нет места"); return false; }
@@ -239,6 +240,7 @@ namespace LastLecture
         {
             EndCut();
             CloseTablet();
+            StopPush();
             ReleaseDoor();
             if(motion==StudentPose.UnderDesk) Player.position=returnPoint;
             if(repairing) StopRepair();

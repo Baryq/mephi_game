@@ -21,7 +21,7 @@ public static class ProjectTools
 
     [MenuItem("Last Lecture/Build Windows")]
     public static void BuildWindows() => BuildAt("Builds/Windows");
-    public static void BuildHallReview() => BuildAt("Builds/Windows_Hall");
+    public static void BuildHallReview() => BuildWindows();
     static void BuildAt(string output)
     {
         if(!File.Exists(ScenePath)) Prepare();

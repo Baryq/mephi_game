@@ -5,7 +5,7 @@ namespace LastLecture
     public static partial class CampusWorld
     {
         static Material brickFacade, mosaicFloor, asphalt, wet, stone, foliage, needles, bark, facadeGlass, bronze;
-        static Material hallStone, hallFloor, hallPlaster;
+        static Material hallStone, hallFloor, hallPlaster, stairGranite;
         public static Material EntranceGlass { get; private set; }
 
         static void MainMaterials()
@@ -22,6 +22,7 @@ namespace LastLecture
             stone=Surface("concrete_floor_01",new Vector2(2,1));
             stone.color=new Color(.91f,.86f,.76f);
             hallStone=Surface("mefi_hall_stone",Vector2.one);
+            stairGranite=new Material(hallStone){color=new Color(.83f,.55f,.42f)};
             hallStone.SetFloat("_Glossiness",.42f);
             hallFloor=Surface("mefi_hall_floor",new Vector2(6,3));
             hallFloor.SetFloat("_Glossiness",.48f);
@@ -53,11 +54,11 @@ namespace LastLecture
         {
             var old=frame; frame=StreetFrame;
             MainMaterials();
-            Box("Wet asphalt square",new Vector3(0,-.045f,116.5f),new Vector3(138,.12f,59),asphalt);
+            Box("Wet asphalt square",new Vector3(0,-.045f,107.5f),new Vector3(138,.12f,41),asphalt);
             var random=new System.Random(481);
             for(int i=0;i<38;i++)
             {
-                float x=(float)(random.NextDouble()*120-60), z=94+(float)random.NextDouble()*49;
+                float x=(float)(random.NextDouble()*120-60), z=94+(float)random.NextDouble()*28;
                 var rotation=Quaternion.Euler(0,(float)random.NextDouble()*180,0)*Quaternion.Euler(-90,0,0);
                 Picture("Rain puddle",new Vector3(x,CampusLayout.Street+.019f+i*.0001f,z),rotation,
                     2+(float)random.NextDouble()*6,.8f+(float)random.NextDouble()*2.8f,wet);
@@ -157,15 +158,8 @@ namespace LastLecture
                     if(f>0)
                     {
                         Box("Brick sill",new Vector3(x,y+.34f,80.46f),new Vector3(12,.65f,.13f),brickFacade,false);
-                        for(int k=0;k<4;k++)
-                        {
-                            float xx=x-4.5f+k*3;
-                            Box("Window surround",new Vector3(xx,y+1.66f,80.48f),new Vector3(2.94f,1.98f,.15f),stone,false);
-                            Box("Window glazing",new Vector3(xx,y+1.66f,80.59f),new Vector3(2.72f,1.76f,.08f),facadeGlass,false);
-                            Box("Window mullion",new Vector3(xx,y+1.66f,80.65f),new Vector3(.065f,1.8f,.06f),paper,false);
-                            Box("Window transom",new Vector3(xx,y+1.12f,80.65f),new Vector3(2.76f,.06f,.06f),paper,false);
-                        }
-                        if(f>0 && Mathf.Abs(x)%24==6)
+
+                        if(Mathf.Abs(x)%24==6)
                         {
                             Box("Facade air conditioner",new Vector3(x,y+.63f,80.80f),new Vector3(.85f,.43f,.43f),stone,false);
                             for(int l=0;l<4;l++)
@@ -175,9 +169,30 @@ namespace LastLecture
                 }
             }
             Box("Roof parapet",new Vector3(0,13.8f,79.96f),new Vector3(27.6f,.5f,.5f),brickFacade);
-            FrontText("МИФИ",new Vector3(0,16.0f,80.45f),2.5f,new Color(1,.20f,.14f));
-            FrontText("НАЦИОНАЛЬНЫЙ ИССЛЕДОВАТЕЛЬСКИЙ ЯДЕРНЫЙ УНИВЕРСИТЕТ",
-                new Vector3(0,14.25f,80.45f),.70f,new Color(1,.30f,.20f));
+            for(int i=-2;i<=2;i++)
+                Detail(V(i*2.35f,15.38f,80.08f),V(.09f,2.7f,.25f),metal);
+            Detail(V(0,15.26f,80.14f),V(10.3f,.09f,.16f),metal);
+            Detail(V(0,14.31f,80.14f),V(22,.065f,.16f),metal);
+            var redFace=Mat(new Color(1,.08f,.045f),true);
+            var redEdge=Mat(new Color(.49f,.035f,.023f));
+            // Two lines, each stored as front and return triangle lists in facade coordinates.
+            using(var reader=new System.IO.BinaryReader(new System.IO.MemoryStream(
+                Resources.Load<TextAsset>("FacadeLetters").bytes)))
+            for(int part=0;part<4;part++)
+            {
+                int count=reader.ReadInt32();
+                var points=new Vector3[count];
+                var indices=new int[count];
+                for(int i=0;i<count;i++)
+                {
+                    points[i]=V(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
+                    indices[i]=i;
+                }
+                var letters=new Mesh{name="МИФИ",vertices=points,triangles=indices};
+                letters.RecalculateNormals();
+                QueueGeometry(letters,frame,part%2==0?redFace:redEdge,0);
+                UnityEngine.Object.Destroy(letters);
+            }
             Box("Canopy roof",new Vector3(0,4.04f,83.8f),new Vector3(27,.32f,7.2f),bronze);
             Box("Canopy soffit",new Vector3(0,3.86f,83.8f),new Vector3(26.7f,.06f,7),metal,false);
             var pierBrick=new Material(brickFacade){mainTextureScale=new Vector2(.66f,1.42f)};
@@ -200,7 +215,7 @@ namespace LastLecture
                 foreach(float x in new[]{-5.4f,0f,5.4f})
                 {
                     HingedDoor.Create(root,V(x,0,z),Yaw(0),2.72f,2.29f,.1f,
-                        bronze,metal,"main-bay-"+z+"-"+x,false,false,true,x<0,x==0,doubleLeaf:true);
+                        bronze,metal,"main-bay-"+z+"-"+x,false,false,true,x<0,x==0,doubleLeaf:true,heavy:true);
                     Box("Фрамуга",V(x,2.34f,z),V(4.44f,.1f,.16f),bronze);
                     Box("Стекло фрамуги",V(x,2.74f,z),V(4.4f,.7f,.035f),EntranceGlass);
                     foreach(int s in Both)
@@ -259,36 +274,67 @@ namespace LastLecture
             slab.transform.rotation=Quaternion.LookRotation(delta.normalized);
         }
 
+        // Open metal balusters, with a continuous collision rail at the edge.
+        static void LandingGuard(Vector3 a,Vector3 b)
+        {
+            Rail(a+Vector3.up*.085f,b+Vector3.up*.085f,.06f,slate);
+            int n=Mathf.CeilToInt((b-a).magnitude/.23f);
+            for(int j=0;j<=n;j++)
+                Detail(Vector3.Lerp(a,b,(float)j/n)+Vector3.up*.49f,V(.036f,.93f,.036f),silver);
+            Beam("Деревянный поручень",a+Vector3.up*.97f,b+Vector3.up*.97f,.085f,walnut,true);
+        }
+
         static void GrandStaircase()
         {
             const float edge=CampusLayout.FlightEdge, turn=CampusLayout.StairTurn;
             const float front=CampusLayout.StairFront, start=CampusLayout.StairStart;
             const int count=CampusLayout.MainSteps;
-            const float run=CampusLayout.MainTread, sideRun=(edge-2.1f)/10;
+            const float sideRun=CampusLayout.SideTread, backRun=CampusLayout.ReturnTread;
             for(int f=0;f<3;f++)
             {
-                float y=f*H, mid=CampusLayout.Landing(f), end=y+H;
+                float foot=CampusLayout.MainStart(f), run=CampusLayout.MainTread(f);
+                float y=f*H, first=CampusLayout.FirstTurn(f), mid=CampusLayout.Landing(f), end=y+H;
                 for(int i=0;i<count;i++)
                 {
-                    float top=y+(mid-y)*(i+1)/count;
-                    Box("Central stair tread",V(0,top-.12f,start-(i+.5f)*run),V(4.2f,.24f,run+.003f),hallStone);
+                    float top=y+(first-y)*(i+1)/count;
+                    Box("Central stair tread",V(0,top-.15f,foot-(i+.5f)*run),V(4.2f,.30f,run+.003f),hallStone);
                 }
-                StairSoffit(V(0,y,start),V(0,mid,front),4.2f);
-                Box("Central half landing",V(0,mid-.1f,turn),V(4.2f,.2f,2.6f),hallStone);
+                StairSoffit(V(0,y,foot),V(0,first,front),4.2f);
+                Box("Central half landing",V(0,first-.1f,turn),V(4.2f,.2f,2.6f),hallFloor);
                 foreach(int s in Both)
                 {
-                    StairRail(V(s*2.08f,y,start),V(s*2.08f,mid,front));
-                    for(int i=0;i<10;i++)
+                    float x=s*CampusLayout.StairExit;
+                    StairRail(V(s*2.08f,y,foot),V(s*2.08f,first,front));
+                    for(int i=0;i<CampusLayout.SideSteps;i++)
                     {
-                        float top=mid+(end-mid)*(i+1)/10;
-                        Box("Side stair tread",V(s*(2.1f+(i+.5f)*sideRun),top-.12f,turn),
-                            V(sideRun+.003f,.24f,2.6f),hallStone);
+                        float top=first+(mid-first)*(i+1)/CampusLayout.SideSteps;
+                        Box("Side stair tread",V(s*(2.1f+(i+.5f)*sideRun),top-.15f,turn),
+                            V(sideRun+.003f,.30f,2.6f),stairGranite);
                     }
-                    StairSoffit(V(s*2.1f,mid,turn),V(s*edge,end,turn),2.6f);
-                    foreach(float z in new[]{CampusLayout.StairBack,front})
-                        StairRail(V(s*2.1f,mid,z),V(s*edge,end,z));
-                    StairRail(V(s*edge,end,front),V(s*edge,end,start),true);
-                    StairRail(V(s*5.4f,end,start),V(s*edge,end,start),true);
+                    StairSoffit(V(s*2.1f,first,turn),V(s*5.4f,mid,turn),2.6f);
+                    StairRail(V(s*2.1f,first,front),V(s*5.4f,mid,front));
+                    const float back=CampusLayout.ReturnStart;
+                    Slab(x-1.2f,x+1.2f,CampusLayout.StairBack,back,mid,hallFloor);
+                    // The handrail continues across the window, as in the two landing photos.
+                    LandingGuard(V(s*7.44f,mid,56.12f),V(s*7.44f,mid,back));
+                    float h=mid+2.12f;
+                    Detail(V(s*5.455f,h,61.07f),V(.13f,.29f,1.1f),silver);
+                    Detail(V(s*5.53f,h,61.07f),V(.047f,.21f,1.01f),glow);
+                    AddWindowLight(V(x,h-.16f,61.16f));
+                    for(int i=0;i<CampusLayout.ReturnSteps;i++)
+                    {
+                        float top=mid+(end-mid)*(i+1)/CampusLayout.ReturnSteps;
+                        float z=back+(i+.5f)*backRun;
+                        Box("Обратный марш у лифта",V(x,top-.15f,z),V(2.4f,.30f,backRun+.002f),stairGranite);
+                        Detail(V(x,top+.003f,z-backRun/2+.037f),V(2.32f,.006f,.034f),bronze);
+                    }
+                    StairSoffit(V(x,mid,back),V(x,end,start),2.4f);
+                    foreach(float u in new[]{5.51f,edge-.16f})
+                    {
+                        Rail(V(s*u,mid+1,back),V(s*u,end+1,start),.075f,walnut);
+                        for(int j=0;j<=5;j++)
+                            Detail(V(s*(u<6?5.45f:7.69f),Mathf.Lerp(mid,end,j/5f)+.96f,back+.06f+j*.97f),V(.16f,.064f,.052f),silver);
+                    }
                 }
             }
 
@@ -314,7 +360,7 @@ namespace LastLecture
             FrontText("НА КРЫШУ  /  ЗАКРЫТО",V(0,3*H+1.94f,63.89f),.12f,Color.white);
         }
 
-        static void Picture(string name,Vector3 position,Quaternion rotation,float width,float height,Material material)
+        static void Picture(string name,Vector3 position,Quaternion rotation,float width,float height,Material material,Rect? crop=null)
         {
             var g=new GameObject(name); g.transform.SetParent(root);
             if(width<1 && height<1) g.layer=Furnishings;
@@ -322,7 +368,8 @@ namespace LastLecture
             var mesh=new Mesh();
             mesh.vertices=new[]{new Vector3(-width/2,-height/2,0),new Vector3(width/2,-height/2,0),
                 new Vector3(width/2,height/2,0),new Vector3(-width/2,height/2,0)};
-            mesh.uv=new[]{Vector2.right,Vector2.zero,Vector2.up,Vector2.one};
+            Rect uv=crop??new Rect(0,0,1,1);
+            mesh.uv=new[]{V2(uv.xMax,uv.yMin),uv.min,V2(uv.xMin,uv.yMax),uv.max};
             mesh.triangles=new[]{0,1,2,0,2,3}; mesh.RecalculateNormals(); mesh.RecalculateBounds();
             g.AddComponent<MeshFilter>().sharedMesh=mesh;
             g.AddComponent<MeshRenderer>().sharedMaterial=material;

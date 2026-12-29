@@ -17,74 +17,79 @@ namespace LastLecture
                 Facade(0,y,80,0,2*HallEdge);
                 Corridor(V(0,y,MainAxis),0,2*HallEdge,0,f);
             }
-            Facade(0,y,23,180,19);
+            Facade(0,y,21,180,19);
             foreach(int s in Both)
             {
-                Facade(s*9.5f,y,38,s*90,30);
+                if(f==0) Box("Основание зала",V(s*9.5f,Landing(0)/2,36),V(.2f,Landing(0),30),buffBrick);
+                else
+                {
+                    float baseY=Landing(f-1), height=(f==3?4*H:Landing(f))-baseY;
+                    WindowBand(V(s*9.5f,baseY,36),s*90,30,height,.74f,2.54f);
+                }
                 // Inner walls beside the cloakrooms and the upper return aisles.
                 if(f==0)
                 {
-                    ServiceFacade(s*10.8f,0,58,6,s*11.65f,Access.Vault);
+                    ServiceFacade(s*10.8f,0,58,6,s*11.65f,s>0?Access.Vault:Access.Boost);
                     RearExit(s);
                 }
                 else
                 {
-                    Slab(s*12.1f-1.7f,s*12.1f+1.7f,58,67.5f,y);
-                    Slab(s*StairExit-1.3f,s*StairExit+1.3f,StairBack,StairStart,y,hallFloor);
-                    Facade(s*StairExit,y,StairBack,180,2.6f);
-                    Box("Торец лестницы",V(s*CoreEdge,y+1.7f,57),V(.2f,H,2),buffBrick);
-                    if(f<3) Facade(s*12.1f,y,58,180,3.4f);
-                    else
-                    {
-                        GlassWall(V(s*12.1f,y,67.5f),180,3.4f,true);
-                        Facade(s*CoreEdge,y,62.75f,s*90,9.5f);
-                    }
-                    foreach(float z in new[]{57.55f,61.65f,65.35f})
-                        Lamp(V(s*StairExit,y+3.17f,z),false);
+                    Slab(s*10.8f-3,s*10.8f+3,58,67.5f,y);
+                    if(f<3) Facade(s*10.8f,y,58,180,6);
+                    else GlassWall(V(s*10.8f,y,67.5f),180,6,true);
+                    Box("Стена обратного марша",V(s*FlightEdge,y+1.7f,62.75f),V(.15f,H,9.5f),hallPlaster);
+                    WindowBand(V(s*FlightEdge,y,57),s*90,2,H,.47f,2.77f);
+                    if(f==1) Slab(s*9.1f-1.3f,s*9.1f+1.3f,56,58,y,stone);
+                    Lamp(V(s*StairExit,y+3.17f,66.61f),false);
                 }
-                Box("Боковая стена фойе",V(s*FlightEdge,y+1.7f,54.5f),V(.18f,H,3),hallPlaster);
-                Box("Плечо библиотеки",V(s*8.65f,y+1.7f,53),V(1.7f,H,.2f),buffBrick);
+                if(f==0) Box("Цоколь фойе",V(s*FlightEdge,Landing(0)/2,53.5f),V(.18f,Landing(0),5),buffBrick);
+                Box("Плечо библиотеки",V(s*8.65f,y+1.7f,51),V(1.7f,H,.2f),buffBrick);
             }
 
             if(f==3)
             {
                 Slab(-HallEdge,HallEdge,67.5f,70.5f,4*H,ceilingMat);
                 Slab(-CoreEdge,CoreEdge,StairBack,67.5f,4*H,ceilingMat);
-                Slab(-FlightEdge,FlightEdge,53,StairBack,4*H,ceilingMat);
-                Slab(-9.5f,9.5f,23,53,4*H,ceilingMat);
-                Slab(-9.5f,9.5f,23,53,Landing(2),parquet);
-                Box("Над конференц-залом",V(0,12.66f,53),V(15.6f,1.52f,.18f),hallPlaster);
+                Slab(-FlightEdge,FlightEdge,51,StairBack,4*H,ceilingMat);
+                Slab(-9.5f,9.5f,21,51,4*H,ceilingMat);
+                Slab(-9.5f,9.5f,21,51,Landing(2),parquet);
+                Box("Над конференц-залом",V(0,12.66f,51),V(15.6f,1.52f,.18f),hallPlaster);
                 return;
             }
 
             float mid=Landing(f), above=f==2?4*H:Landing(f+1);
-            // The library entrance is exactly three metres beyond the split.
-            Slab(-FlightEdge,FlightEdge,53,StairBack,mid,hallFloor);
+            // The library entrance is exactly five metres beyond the split.
+            Slab(-FlightEdge,FlightEdge,51,StairBack,mid,hallFloor);
             foreach(int s in Both)
             {
-                StairRail(V(s*2.15f,mid,55.91f),V(s*7.7f,mid,55.91f),true);
-                Box("Пилон фойе",V(s*5.45f,(mid+above)/2,55.54f),V(.6f,above-mid,.62f),ivoryPaint);
+                // Window levels follow the library, independently of the classroom floors.
+                Sill(V(s*7.54f,mid+.62f,57),V(.39f,.08f,1.9f),ice);
+                LandingGuard(V(0,mid,55.91f),V(s*5.2f,mid,55.91f));
+                Box("Облицовка торца площадки",V(s*2.7f,mid-.57f,56.007f),V(5.4f,1.14f,.135f),hallStone);
+                Box("Колонна фойе",V(s*1.84f,(mid+above)/2,55.61f),V(.54f,above-mid,.53f),hallStone);
+                Detail(V(s*1.84f,mid+.09f,55.61f),V(.59f,.18f,.59f),slate);
+                Box("Пилон фойе",V(s*5.45f,(mid+above)/2,55.54f),V(.6f,above-mid,.62f),hallStone);
                 Detail(V(s*5.45f,mid+.1f,55.54f),V(.68f,.2f,.69f),slate);
-                Detail(V(s*5.05f,mid+1.54f,53.1f),V(3.88f,1.57f,.14f),oakPanel);
-                Picture("Выставка в фойе",V(s*5.05f,mid+1.54f,53.18f),Yaw(0),3.7f,1.39f,campusPhotos[f+(s>0?5:1)]);
+                Detail(V(s*5.05f,mid+1.54f,51.1f),V(3.88f,1.57f,.14f),oakPanel);
+                Picture("Выставка в фойе",V(s*5.05f,mid+1.54f,51.18f),Yaw(0),3.7f,1.39f,campusPhotos[f+(s>0?5:1)]);
                 Plant(V(s*3.48f,mid,55.47f));
-                Bench(V(s*5.05f,mid,53.64f),0);
-                Detail(V(s*7.68f,mid+1.51f,54.51f),V(.13f,1.97f,2.52f),litGlass);
-                for(int i=-1;i<=1;i++) Detail(V(s*7.6f,mid+1.51f,54.51f+i*1.17f),V(.12f,2.02f,.064f),ice);
-                Sill(V(s*7.47f,mid+.52f,54.51f),V(.5f,.087f,2.6f),ice);
+                Bench(V(s*5.05f,mid,51.64f),0);
+                GlassWall(V(s*FlightEdge,mid,53.5f),90*s,5,true);
+                if(f==2) Box("Фриз фойе",V(s*FlightEdge,mid+4.25f,53.5f),V(.18f,1.7f,5),buffBrick);
+                Sill(V(s*7.47f,mid+.84f,53.5f),V(.5f,.087f,4.9f),ice);
             }
-            for(int i=-1;i<=1;i++) Lamp(V(i*5,above-.23f,54.52f),false);
+            for(int i=-1;i<=1;i++) Lamp(V(i*5,above-.23f,53.52f),false);
         }
 
         static void LowerHall()
         {
-            Slab(-FlightEdge,FlightEdge,StairStart,67.5f,0,mosaicFloor);
+            Slab(-FlightEdge,FlightEdge,MainStart(0),67.5f,0,mosaicFloor);
             Slab(-HallEdge,HallEdge,67.5f,75.45f,0,mosaicFloor);
             Slab(-10.25f,10.25f,75.45f,78.25f,0,mosaicFloor);
             Slab(-HallEdge,HallEdge,78.25f,80.3f,0,mosaicFloor);
             Slab(-HallEdge,HallEdge,80.3f,87,0,paving);
             // No occupiable undercroft behind the turn.
-            Box("Цоколь библиотеки",V(0,.15f,53),V(19,3.6f,.2f),buffBrick);
+            Box("Цоколь библиотеки",V(0,.15f,51),V(19,3.6f,.2f),buffBrick);
             Box("Стеклоблоки под площадкой",V(0,.02f,55.97f),V(15.6f,3.92f,.12f),windowMat);
             for(int i=-35;i<=35;i++) Detail(V(i*.22f,.33f,56.04f),V(.018f,3.22f,.028f),ice);
             for(int i=0;i<15;i++) Detail(V(0,1.91f-i*.22f,56.04f),V(15.5f,.02f,.028f),ice);
@@ -108,12 +113,10 @@ namespace LastLecture
                 Detail(V(s*12,2.61f,76.85f),V(.21f,.4f,1.48f),navy);
                 Sign(s>0?"ХРАМ":"СПУСК",V(s*11.88f,2.61f,76.85f),.16f,Yaw(s*90),Color.white);
 
-                // The two service windows remain accessible from the cloakrooms.
                 Slab(s*10.8f-3,s*10.8f+3,58,67.5f,0,hallFloor);
-                Box("Стена гардероба",V(s*FlightEdge,1.1f,62.7f),V(.15f,4.6f,9.6f),hallPlaster);
+                Box("Стена гардероба",V(s*FlightEdge,(H-1.2f)/2,62.7f),V(.15f,H+1.2f,9.6f),hallPlaster);
                 Slab(s*6.6f-1.2f,s*6.6f+1.2f,60.6f,StairStart,0,hallFloor);
-                Slab(s*6.6f-1.2f,s*6.6f+1.2f,58.6f,StairStart,H,ceilingMat);
-                Lamp(V(s*6.6f,3.17f,63.31f),false);
+                Detail(V(s*5.48f,1.98f,63.31f),V(.15f,.23f,.84f),glow);
                 Lamp(V(s*10.94f,3.17f,63.29f),false);
                 Lamp(V(s*11.65f,3.17f,59.68f),false);
                 Box("Откос у шахты",V(s*5.39f,-.49f,62.1f),V(.1f,1.1f,7),hallStone);
@@ -138,13 +141,9 @@ namespace LastLecture
                 Box("Стенка шахты",V(s*3.75f,-1.7f,62.1f),V(3.3f,3.4f,7),hallStone);
                 Box("Нижний откос",V(s*2.12f,-1.83f,62.04f),V(.1f,3.46f,6.92f),hallStone);
                 Detail(V(s*3.7f,1.76f,58.53f),V(.56f,.16f,.12f),glow);
-                // The window and handrail flank the first short descent on its outside.
-                Detail(V(s*7.69f,1.39f,61.92f),V(.08f,1.71f,4.79f),ivoryPaint);
-                Detail(V(s*7.63f,1.39f,61.92f),V(.054f,1.54f,4.66f),windowMat);
-                for(int k=-1;k<=1;k++) Detail(V(s*7.58f,1.39f,61.92f+k*1.16f),V(.067f,1.58f,.064f),ice);
-                Sill(V(s*7.53f,.56f,61.92f),V(.39f,.08f,4.82f),ivoryPaint);
-                Rail(V(s*7.44f,.98f,64.22f),V(s*7.44f,.98f,60.6f),.078f,walnut);
-                for(int i=0;i<5;i++) Detail(V(s*7.44f,.77f,60.6f+i*.9f),V(.038f,.42f,.038f),silver);
+                Rail(V(s*7.64f,.98f,64.22f),V(s*7.64f,.98f,60.6f),.078f,walnut);
+                for(int i=0;i<5;i++)
+                    Detail(V(s*7.69f,.95f,60.65f+i*.88f),V(.12f,.044f,.04f),silver);
             }
 
             // The last run descends back towards the entrance directly below the main flight.
@@ -164,7 +163,7 @@ namespace LastLecture
             Box("Заграждение подвала",V(0,-1.89f,62.12f),V(4.2f,2.64f,.21f),metal);
             Detail(V(0,-1.66f,61.73f),V(1.43f,.34f,.06f),emergency);
             Sign("ПРОХОД ЗАКРЫТ",V(0,-1.66f,61.69f),.14f,Yaw(0),Color.white);
-            Lamp(V(0,1.875f,57.44f),false);
+            Lamp(V(0,FirstTurn(0)-.245f,57.44f),false);
             foreach(int s in Both)
             {
                 Detail(V(s*2.03f,-.41f,60.87f),V(.14f,.22f,.46f),metal);

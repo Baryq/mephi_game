@@ -29,7 +29,7 @@ namespace LastLecture
             camera.cullingMask &= ~(1<<2);
             game.Torch.enabled=false; game.View.GetComponent<HeldItems>().Show(null);
             game.enabled=false;
-            var positions=new[]{new Vector3(0,2,128),new Vector3(15,2,106),
+            var positions=new[]{new Vector3(0,2,119),new Vector3(15,2,106),
                 new Vector3(0,1.9f,88),new Vector3(-5.4f,1.67f,79.25f),
                 new Vector3(0,1.63f,77.2f),new Vector3(0,4.98f,69.65f),new Vector3(0,8.38f,69.65f),
                 new Vector3(0,11.78f,69.65f),new Vector3(7,1.66f,71.8f)};
@@ -50,7 +50,7 @@ namespace LastLecture
             int locked=0,inward=0,outward=0;
             foreach(var door in doors)
             {
-                if(!door.Id.StartsWith("main-bay-")) continue;
+                if(door.RightLeaf || !door.Id.StartsWith("main-bay-")) continue;
                 if(door.Locked) { locked++; HingedDoor.SetState(door.Id,true); if(door.IsOpen) Debug.LogError("Locked door opened"); }
                 else if(door.Inward) inward++;
                 else outward++;
@@ -60,21 +60,31 @@ namespace LastLecture
             for(int f=0;f<3;f++)
             {
                 float start=f*CampusLayout.StoreyHeight;
-                float mid=CampusLayout.Landing(f);
+                float mid=CampusLayout.FirstTurn(f);
                 for(int i=0;i<CampusLayout.MainSteps;i++)
                 {
                     float top=start+(mid-start)*(i+1)/CampusLayout.MainSteps;
-                    float z=CampusLayout.StairStart-(i+.5f)*CampusLayout.MainTread;
+                    float z=CampusLayout.MainStart(f)-(i+.5f)*CampusLayout.MainTread(f);
                     if(!Physics.Raycast(new Vector3(0,top+.08f,z),Vector3.down,.2f))
                         Debug.LogError("Central stair tread missing");
                 }
-                for(int i=0;i<10;i++)
+                float landing=CampusLayout.Landing(f);
+                foreach(int s in new[]{-1,1})
                 {
-                    float end=(f+1)*CampusLayout.StoreyHeight;
-                    float sideTop=mid+(end-mid)*(i+1)/10;
-                    foreach(int s in new[]{-1,1})
-                        if(!Physics.Raycast(new Vector3(s*(2.1f+(i+.5f)*.57f),sideTop+.08f,CampusLayout.StairTurn),Vector3.down,.2f))
+                    for(int i=0;i<CampusLayout.SideSteps;i++)
+                    {
+                        float top=mid+(landing-mid)*(i+1)/CampusLayout.SideSteps;
+                        float x=s*(2.1f+(i+.5f)*CampusLayout.SideTread);
+                        if(!Physics.Raycast(new Vector3(x,top+.08f,CampusLayout.StairTurn),Vector3.down,.2f))
                             Debug.LogError("Side stair tread missing");
+                    }
+                    for(int i=0;i<CampusLayout.ReturnSteps;i++)
+                    {
+                        float top=landing+((f+1)*CampusLayout.StoreyHeight-landing)*(i+1)/CampusLayout.ReturnSteps;
+                        float z=CampusLayout.ReturnStart+(i+.5f)*CampusLayout.ReturnTread;
+                        if(!Physics.Raycast(new Vector3(s*CampusLayout.StairExit,top+.08f,z),Vector3.down,.2f))
+                            Debug.LogError("Return stair tread missing");
+                    }
                 }
             }
             if(Physics.Raycast(new Vector3(0,1.65f,77.2f),Vector3.back,11.4f))
@@ -89,7 +99,7 @@ namespace LastLecture
             var rooms=FindObjectsByType<CampusRoom>(FindObjectsSortMode.None);
             CampusRoom room=null;
             foreach(var r in rooms)
-                if(r.Number=="Б-109") { room=r; break; }
+                if(r.Number==CampusWorld.RollRoom) { room=r; break; }
             if(!room) { Debug.LogError("Preview room missing"); yield break; }
             var camera=game.View;
             camera.transform.SetParent(null);
@@ -116,7 +126,7 @@ namespace LastLecture
             Save(camera,prefix+"-corridor.png");
             foreach(var r in rooms)
             {
-                if(r.Kind!="classroom" || !r.Number.StartsWith("Б-1") ||
+                if(r.Kind!="classroom" || !r.Number.StartsWith("Б-2") ||
                     !int.TryParse(r.Number.Substring(r.Number.LastIndexOf('-')+1),out int id) || id%3!=0) continue;
                 camera.transform.position=r.transform.TransformPoint(new Vector3(2,1.6f,-r.Length/2+2));
                 camera.transform.LookAt(r.transform.TransformPoint(new Vector3(0,2,r.Length/2-1)));
@@ -133,7 +143,7 @@ namespace LastLecture
             CampusWorld.UpdateLights(camera.transform.position);
             yield return null;
             Save(camera,prefix+"-sign.png");
-            foreach(string id in new [] {"50-201","50-202","50-203","50-204","50-101"})
+            foreach(string id in new [] {"50-201","50-202","50-203","50-204"})
             {
                 CampusRoom facility=Array.Find(rooms,r=>r.Number==id);
                 if(!facility) { Debug.LogError("Missing facility "+id); continue; }

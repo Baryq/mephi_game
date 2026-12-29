@@ -31,32 +31,33 @@ namespace LastLecture
         // Photos 10, 27, 28. World coordinates here, before the room frame is applied.
         static void SpurGallery(float x)
         {
-            SpurFlightDown(x,2.88f,45,"Спуск в предхолл");
-            Slab(x-1.5f,x+1.5f,42,45-SpurFlight,FoyerY,paths[5]);
-            Detail(V(x,.03f,45.034f),V(2.82f,.014f,.066f),metal);
+            const float top=CampusLayout.SpurTop, back=CampusLayout.SpurBack;
+            SpurFlightDown(x,2.88f,top,"Спуск в предхолл");
+            Slab(x-1.5f,x+1.5f,back,top-SpurFlight,FoyerY,paths[5]);
+            Detail(V(x,.03f,top+.034f),V(2.82f,.014f,.066f),metal);
             foreach(int s in Both)
             {
                 float u=x+s*1.5f;
-                Box("Цоколь перехода",V(u,-.28f,43.5f),V(.23f,1.56f,3),hallPlaster);
-                Box("Нижняя обвязка",V(u,.065f,51.5f),V(.2f,.37f,13),limestone);
-                Box("Остекление перехода",V(u,1.67f,50),V(.036f,2.94f,16),EntranceGlass);
-                Box("Верхняя обвязка",V(u,3.15f,50),V(.18f,.18f,16),hallPlaster);
-                for(int i=0;i<=10;i++)
+                Box("Цоколь перехода",V(u,-.28f,back+1.5f),V(.23f,1.56f,3),hallPlaster);
+                Box("Нижняя обвязка",V(u,.065f,(top+58)/2),V(.2f,.37f,58-top),limestone);
+                Box("Остекление перехода",V(u,1.67f,(back+58)/2),V(.036f,2.94f,58-back),EntranceGlass);
+                Box("Верхняя обвязка",V(u,3.15f,(back+58)/2),V(.18f,.18f,58-back),hallPlaster);
+                for(int i=0;i<=8;i++)
                 {
-                    float z=42+i*1.6f;
+                    float z=back+i*1.6f;
                     Detail(V(u,1.67f,z),V(.16f,2.94f,.065f),chairMat);
-                    if(i<10) Detail(V(u+s*.063f,1.68f,z+.8f),V(.056f,2.88f,.055f),ice);
+                    if(i<8) Detail(V(u+s*.063f,1.68f,z+.8f),V(.056f,2.88f,.055f),ice);
                 }
-                Sill(V(u,.527f,43.5f),V(.55f,.06f,3),limestone);
-                Detail(V(u-s*.18f,1.08f,51.5f),V(.12f,.098f,13),wood);
+                Sill(V(u,.527f,back+1.5f),V(.55f,.06f,3),limestone);
+                Detail(V(u-s*.18f,1.08f,(top+58)/2),V(.12f,.098f,58-top),wood);
                 foreach(float y in new[]{.33f,.56f})
-                    Detail(V(u-s*.19f,y,51.5f),V(.095f,.097f,13),ice);
-                Detail(V(u-s*.23f,.025f,51.5f),V(.18f,.014f,13),slate);
-                Detail(V(u-s*.32f,1.14f,42.09f),V(.31f,4.2f,.22f),ivoryPaint);
+                    Detail(V(u-s*.19f,y,(top+58)/2),V(.095f,.097f,58-top),ice);
+                Detail(V(u-s*.23f,.025f,(top+58)/2),V(.18f,.014f,58-top),slate);
+                Detail(V(u-s*.32f,1.14f,back+.09f),V(.31f,4.2f,.22f),ivoryPaint);
             }
-            Detail(V(x,3.18f,50),V(3,.07f,16),ivoryPaint);
-            Detail(V(x,3.109f,50),V(.083f,.076f,16),ice);
-            Detail(V(x,2.38f,42.12f),V(2.4f,1.58f,.26f),ivoryPaint);
+            Detail(V(x,3.18f,(back+58)/2),V(3,.07f,58-back),ivoryPaint);
+            Detail(V(x,3.109f,(back+58)/2),V(.083f,.076f,58-back),ice);
+            Detail(V(x,2.38f,back+.12f),V(2.4f,1.58f,.26f),ivoryPaint);
         }
 
         static void SpurApproach(RoomPlan room)
@@ -69,6 +70,8 @@ namespace LastLecture
             Box("Основание амфитеатра",V(0,FoyerY/2,(-5.9f+landing)/2),
                 V(2*TierEdge,-FoyerY,5.9f+landing),cream);
             Slab(-TierEdge,TierEdge,landing,9,0,parquet);
+            Box("Цоколь сцены",V(0,-.74f,(landing+9)/2),V(2*TierEdge,1.12f,9-landing),limestone);
+            Box("Цоколь фойе",V(0,-1.22f,-7.45f),V(2*TierEdge,.16f,3.1f),limestone);
             Detail(V(0,.01f,4.61f),V(14.55f,.02f,.74f),aisleFloor);
 
             Box("Перемычка над входом",V(0,(h+1.6f)/2,-9),V(2.68f,h-1.6f,.18f),buffBrick);
@@ -130,10 +133,10 @@ namespace LastLecture
             Slab(x-width/2,x+width/2,landing,6.65f,0,parquet);
             Slab(x-width/2,x+width/2,6.65f,7.12f,ExitY/2,spurSteps);
             Slab(x-width/2,x+width/2,7.12f,9,ExitY,aisleTiles);
-            Box("Цоколь под витражом",V(s*8.94f,AisleY/2,-2.01f),V(.15f,-AisleY,13.98f),cream);
+            Box("Цоколь под витражом",V(s*8.94f,-.65f,0),V(.15f,1.32f,18),cream);
             foreach(float edge in new[]{6.65f,7.12f})
                 Detail(V(x,(edge<7?0:ExitY/2)+.004f,edge-.029f),V(width-.08f,.008f,.052f),slate);
-            Box("Низ витража",V(s*8.94f,ExitY/2,7.82f),V(.15f,-ExitY,2.36f),cream);
+
             Box("Откос у входа",V(x,AisleY+.08f,-8.93f),V(width,.16f,.14f),cream);
             Box("Борт выхода",V(s*TierEdge,ExitY/2,7.82f),V(.11f,-ExitY,2.36f),cream);
             float rail=s*8.72f;
@@ -182,13 +185,16 @@ namespace LastLecture
                 Detail(V(x,2.476f,8.774f),V(.81f,.263f,.065f),emergency);
                 Sign("ВЫХОД",V(x,2.48f,8.734f),.132f,Yaw(0),Color.white);
                 HingedDoor.Create(root,frame.MultiplyPoint3x4(V(x,ExitY,8.94f)),frame.rotation,
-                    1.18f,2.21f,.08f,slate,metal,"yard-"+room.Number+(s<0?"-left":"-right"),false,false);
+                    1.18f,2.21f,.08f,slate,metal,"yard-"+room.Number+(s<0?"-left":"-right"),false,false,heavy:true);
                 Detail(V(x,2.45f,9.66f),V(1.91f,.127f,1.43f),slate);
                 Detail(V(x,2.535f,9.66f),V(1.94f,.054f,1.46f),limestone);
                 Detail(V(x,2.367f,9.65f),V(.74f,.042f,.186f),glow);
                 Detail(V(x,2.89f,9.046f),V(.89f,.33f,.068f),navy);
                 Sign(room.Number,V(x,2.9f,9.09f),.16f,Yaw(180),Color.white);
                 Slab(x-.96f,x+.96f,9,10.48f,ExitY,stone);
+                Box("Цоколь выхода",V(x,-1.15f,9.74f),V(1.92f,1.3f,1.48f),limestone);
+                Box("Под площадкой",V(s*(9+TierEdge)/2,-.25f,5.815f),V(9-TierEdge,.14f,1.67f),limestone);
+                Box("Цоколь прохода",V(s*(9+TierEdge)/2,-.81f,6.99f),V(9-TierEdge,.98f,4.02f),limestone);
                 EntranceFlight(x,10.48f,1.92f,.32f,ExitY,8);
             }
         }

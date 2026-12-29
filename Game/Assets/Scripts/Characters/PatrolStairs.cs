@@ -13,26 +13,23 @@ namespace LastLecture
             Vector3 P(float x,float y,float z) => new Vector3(x,y,z);
             const float street=CampusLayout.Street;
             flights.Add(new[]{P(0,street,91.4f),P(0,0,85.8f)});
-            flights.Add(new[]{P(0,street,21),P(0,0,16)});
             foreach(int s in new[]{-1,1})
             {
                 // End inside the door so the regular route can handle the moving leaf.
                 flights.Add(new[]{P(s*88.9f,street,CampusLayout.EndDoorZ),P(s*94,0,3)});
-                flights.Add(new[]{P(s*89.4f,street,63),P(s*96.4f,0,63+s*.19f)});
+                flights.Add(CampusLayout.JunctionStreetRoute(s));
                 flights.Add(new[]{P(s*69,street,79),P(s*69+.19f,0,71.83f)});
-                flights.Add(new[]{P(s*63,street,6),P(s*57,0,6)});
+                flights.Add(new[]{P(s*63,street,CampusLayout.DiningDoorZ),P(s*57,0,CampusLayout.DiningDoorZ)});
                 for(int f=0;f<3;f++)
                 {
                     float y=CampusLayout.StoreyHeight*f;
-                    flights.Add(CampusLayout.WingEndRoute(s,f));
-                    flights.Add(new[]{P(0,y,CampusLayout.StairStart+1),P(0,CampusLayout.Landing(f),CampusLayout.StairTurn),
-                        P(s*CampusLayout.StairExit,y+CampusLayout.StoreyHeight,CampusLayout.StairTurn)});
+                    if(CampusLayout.EndFlight(s,f)) flights.Add(CampusLayout.WingEndRoute(s,f));
+                    flights.Add(CampusLayout.CentralRoute(s,f));
                     flights.Add(new[]{P(s*69-1.88f,y,71.8f),P(s*69-1.88f,y+1.7f,77.2f),
                         P(s*69+.19f,y+1.7f,77.2f),P(s*69+.19f,y+3.4f,71.8f)});
-                    flights.Add(new[]{P(s*96.4f,y,63-s*1.88f),P(s*90.8f,y+1.7f,63-s*1.88f),
-                        P(s*90.8f,y+1.7f,63+s*.19f),P(s*96.4f,y+3.4f,63+s*.19f)});
+                    flights.Add(CampusLayout.JunctionStairRoute(s,f));
                 }
-                flights.Add(new[]{P(s*52-1.42f,0,7),P(s*52-1.42f,1.7f,14),P(s*52+1.42f,1.7f,14),P(s*52+1.42f,3.4f,7)});
+                flights.Add(CampusLayout.DiningRoute(s));
             }
             return flights;
         }

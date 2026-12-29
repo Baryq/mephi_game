@@ -192,6 +192,8 @@ namespace LastLecture
         readonly PatrolRoute route=new PatrolRoute();
         readonly PatrolStairs stairs=new PatrolStairs();
         readonly Dictionary<int,Vector3> witnessed=new Dictionary<int,Vector3>();
+        int radioListener=-1;
+        Vector3 radioEntrance;
 
         internal bool Locate(int who,StudentPose pose,float progress,ref Vector3 feet)
         {
@@ -203,7 +205,14 @@ namespace LastLecture
                 if((entrance-feet).sqrMagnitude<8) { feet=entrance; return true; }
                 witnessed.Remove(who);
             }
-            if(pose==StudentPose.Hidden) return false;
+            if(pose==StudentPose.Hidden)
+            {
+                if(who!=radioListener || Time.time>=investigateUntil ||
+                   (feet-radioEntrance).sqrMagnitude>2.25f || (transform.position-radioEntrance).sqrMagnitude>1.44f ||
+                   Physics.Linecast(transform.position+Vector3.up,radioEntrance+Vector3.up)) return false;
+                feet=radioEntrance;
+                return true;
+            }
             bool low=pose==StudentPose.Duck || pose==StudentPose.Brace;
             if(entering && progress<.7f)
             {
@@ -227,7 +236,9 @@ namespace LastLecture
         internal static void HearStep(Vector3 point) => Hear(point,Footsteps.Range);
         internal static bool Nearby(Vector3 point,float radius) =>
             all.Exists(p=>p && (p.transform.position-point).sqrMagnitude<radius*radius);
-        static void Hear(Vector3 point,float range)
+        internal static void HearRadio(Vector3 point,int listener,HingedDoor cabinet) =>
+            Hear(point,8,listener,cabinet);
+        static void Hear(Vector3 point,float range,int listener=-1,HingedDoor cabinet=null)
         {
             foreach(var p in all)
             {
@@ -242,7 +253,9 @@ namespace LastLecture
                 if(strength<=0 || strength<p.attention) continue;
                 p.attention=strength*.7f;
                 p.chasing=false;
-                p.destination=point;
+                p.radioListener=cabinet?listener:-1;
+                p.destination=cabinet?cabinet.transform.TransformPoint(0,.05f,.75f):point;
+                p.radioEntrance=p.destination;
                 p.scan=p.pause=0;
                 p.investigateUntil=Time.time+7+delta.magnitude/2.1f;
             }
@@ -306,7 +319,7 @@ namespace LastLecture
             Observe(game.Player.position,game.Session.Self,game.Pose,game.PoseTime);
             foreach(var remote in game.Session.Students)
                 if(remote) Observe(remote.Feet,remote.Id,remote.Pose,remote.Progress);
-            if(id>=0) { chasing=true; lost=scan=attention=0; destination=player; }
+            if(id>=0) { radioListener=-1; chasing=true; lost=scan=attention=0; destination=player; }
             else if(chasing)
             {
                 lost+=dt;

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Linq;
 using UnityEngine;
@@ -77,6 +77,98 @@ namespace LastLecture
         {
             foreach(var npc in FindObjectsByType<CampusPatrol>(FindObjectsSortMode.None)) npc.enabled=false;
             yield return null;
+            bool yardView=role=="yardview";
+            bool vaultTest=role=="windowview" || yardView || role=="vault";
+            if(role=="observer" || role=="shoulder" || vaultTest)
+            {
+                bool watch=role=="observer" || role=="windowview" || yardView;
+                var opening=CampusWorld.Routes.First(r=>r.Access==Access.Vault);
+                var sill=opening.Sill;
+                var gate=FindObjectsByType<HingedDoor>().Where(d=>d.Id.StartsWith("main-bay-") && d.RightLeaf)
+                    .OrderByDescending(d=>d.transform.position.z).ThenBy(d=>d.transform.position.x).First();
+                var frame=gate.transform;
+                Teleport(yardView ? new Vector3(sill.x+1.6f,opening.Floor(true)+.05f,sill.z-1.64f) :
+                    vaultTest ? (watch ? new Vector3(sill.x-2.15f,.05f,sill.z+1.73f) :
+                    new Vector3(sill.x,opening.Floor(true)+.05f,sill.z-1)) :
+                    frame.TransformPoint(watch?new Vector3(2.16f,.05f,2.37f):new Vector3(.38f,.05f,.95f)));
+                Player.rotation=Quaternion.Euler(0,yaw=vaultTest&&!watch?0:180,0);
+                Physics.SyncTransforms();
+                if(watch) session.Host(); else session.Join("127.0.0.1");
+                Debug.Log("SHOULDER ready "+role);
+                yield return Until(()=>session.Students.Any(),"connected");
+                if(watch)
+                {
+                    var peer=session.Students.First();
+                    var path=Environment.GetEnvironmentVariable("TRAVERSAL_SHOTS");
+                    View.transform.LookAt(vaultTest?sill+(yardView?new Vector3(0,-.17f,-.48f):new Vector3(0,.22f,.54f)):frame.TransformPoint(.37f,.84f,.18f));
+                    View.fieldOfView=yardView?80:vaultTest?63:51;
+                    Torch.intensity=.32f;
+                    Torch.enabled=true;
+                    CampusWorld.UpdateLights(Player.position);
+                    var rt=new RenderTexture(960,540,24);
+                    var tex=new Texture2D(960,540,TextureFormat.RGB24,false);
+                    float start=Time.time,next=0;
+                    bool leaned=false,passed=false;
+                    while(Time.time-start<7)
+                    {
+                        float t=Time.time-start;
+                        if(vaultTest)
+                        {
+                            leaned|=peer.Pose==StudentPose.Vault && peer.Feet.y>sill.y-.1f;
+                            passed|=peer.Pose==StudentPose.Stand && Mathf.Abs(peer.Feet.x-sill.x)<.2f &&
+                                peer.Feet.z>sill.z+.85f && Mathf.Abs(peer.Feet.y)<.13f;
+                        }
+                        else if(peer.Pose==StudentPose.Push && peer.Progress>.23f && peer.Progress<.55f)
+                        {
+                            gate.PushFrame(out _,out var n,out _);
+                            leaned|=Vector3.Dot(peer.transform.right,n)>.8f;
+                        }
+                        if(!vaultTest) passed|=gate.IsOpen && frame.InverseTransformPoint(peer.Feet).z<-.6f;
+                        if(t>=next)
+                        {
+                            next=t+1f/30;
+                            View.targetTexture=rt; View.Render(); View.targetTexture=null;
+                            var old=RenderTexture.active; RenderTexture.active=rt;
+                            tex.ReadPixels(new Rect(0,0,960,540),0,0); tex.Apply(); RenderTexture.active=old;
+                            System.IO.File.WriteAllBytes(path+"/"+Mathf.RoundToInt(t*1000).ToString("D5")+".jpg",tex.EncodeToJPG(94));
+                        }
+                        yield return null;
+                    }
+                    Check(leaned,vaultTest?"observer sees vault":"observer sees right shoulder"); Check(passed,"observer sees passage");
+                    Destroy(rt); Destroy(tex);
+                }
+                else if(vaultTest)
+                {
+                    yield return new WaitForSeconds(1.7f);
+                    controller.Move(Vector3.down*.14f);
+                    Check(controller.isGrounded && StartWindow(opening,true),"vault from courtyard");
+                    while(Busy) { AnimateMovement(Time.deltaTime); yield return null; }
+                    Check(Player.position.z>sill.z && controller.enabled,"vault inside");
+                    yield return new WaitForSeconds(1.25f);
+                    Check(StartWindow(opening,false),"vault back");
+                    while(Busy) { AnimateMovement(Time.deltaTime); yield return null; }
+                    Check(Player.position.z<sill.z && controller.enabled,"vault outside");
+                    yield return new WaitForSeconds(3);
+                }
+                else
+                {
+                    yield return new WaitForSeconds(1.7f);
+                    pressing=gate; pushEye=View.transform.localPosition;
+                    awaitingPush=true; hands.Hide(); session.Push(gate,true);
+                    yield return Until(()=>gate.Pusher==session.Self,"shoulder granted");
+                    while(pressing && !gate.IsOpen)
+                    {
+                        PoseTime=gate.PushProgress;
+                        FollowLeaf(Time.deltaTime);
+                        yield return null;
+                    }
+                    Check(gate.IsOpen,"shoulder complete");
+                    Check(!gate.OtherLeaf.IsOpen && gate.OtherLeaf.SwingFraction==0,"other leaf stays closed");
+                    yield return new WaitForSeconds(3);
+                }
+                Debug.Log("SHOULDER done failures="+failures);
+                Application.Quit(failures); yield break;
+            }
             if(role=="intro")
             {
                 string path=Environment.GetEnvironmentVariable("TRAVERSAL_SHOTS")??"traversal";
@@ -128,6 +220,8 @@ namespace LastLecture
                 .Where(d=>d.Id.StartsWith("room-") && Mathf.Abs(d.transform.position.y)<.2f)
                 .OrderBy(d=>d.Id,StringComparer.Ordinal).First();
             var door=HingedDoor.Find("cabinet-0");
+            var heavy=FindObjectsByType<HingedDoor>().OrderBy(d=>d.Id,StringComparer.Ordinal).First(d=>d.Id.StartsWith("main-bay-") && d.RightLeaf);
+            var locked=FindObjectsByType<HingedDoor>().OrderBy(d=>d.Id,StringComparer.Ordinal).First(d=>d.Id.StartsWith("main-bay-") && d.Locked);
             var guard=CampusPatrol.Guard;
             var targetField=typeof(CampusPatrol).GetField("destination",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
             Vector3 Heard() => (Vector3)targetField.GetValue(guard);
@@ -153,7 +247,7 @@ namespace LastLecture
                 var chase=typeof(CampusPatrol).GetField("chasing",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
                 var state=typeof(CampusPatrol).GetField("stairs",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
                 var stairs=(PatrolStairs)state.GetValue(guard);
-                var middle=PatrolStairs.Flights[0];
+                var middle=CampusLayout.CentralRoute(1,0);
                 body.enabled=false;
                 guard.transform.SetPositionAndRotation(middle[0]+Vector3.forward*3+Vector3.up*.06f,Quaternion.Euler(0,180,0));
                 body.enabled=true;
@@ -161,10 +255,10 @@ namespace LastLecture
                 Physics.SyncTransforms();
                 guard.Pursue(this,.02f);
                 Check((bool)chase.GetValue(guard),"sees player at foot of main stairs");
-                for(int i=1;i<=180;i++)
+                for(int i=1;i<=270;i++)
                 {
                     float t=i/90f;
-                    Teleport((t<1?Vector3.Lerp(middle[0],middle[1],t):Vector3.Lerp(middle[1],middle[2],t-1))+Vector3.up*.08f);
+                    Teleport((t<1?Vector3.Lerp(middle[0],middle[1],t):t<2?Vector3.Lerp(middle[1],middle[2],t-1):Vector3.Lerp(middle[2],middle[3],t-2))+Vector3.up*.08f);
                     if(i%14==0) session.Step();
                     guard.Pursue(this,.02f);
                 }
@@ -253,7 +347,7 @@ namespace LastLecture
                 }
                 if(!host) session.LadderAction("place");
                 yield return Until(()=>LadderPlaced,"placed for both");
-                Teleport(new Vector3(host?-99.35f:-98.65f,.04f,-1.2f));
+                Teleport(new Vector3(high.Sill.x+(host?-.35f:.35f),high.Floor(true)+.04f,high.Sill.z-1.2f));
                 if(host)
                 {
                     braced=true;
@@ -263,6 +357,9 @@ namespace LastLecture
                     session.PushOpen(panel);
                     Check(!panel.IsOpen,"host respects brace");
                     yield return Until(()=>panel.Rest>0,"remote brace released");
+                    yield return Until(()=>heavy.PushProgress>.1f && !heavy.IsOpen,"host sees gradual push");
+                    yield return Until(()=>heavy.IsOpen,"host sees heavy open");
+                    Check(!heavy.OtherLeaf.IsOpen && heavy.OtherLeaf.SwingFraction==0,"host sees only right leaf");
                     yield return Until(()=>session.Unlocked,"host sees cut");
                     yield return Until(()=>BlockedFor(unit)>0,"host sees generator fault");
                     StartRepair(unit);
@@ -283,6 +380,12 @@ namespace LastLecture
                     yield return new WaitForSeconds(.35f);
                     session.Hold(panel,false);
                     yield return Until(()=>panel.Rest>0,"client brace recovery");
+                    Teleport(heavy.transform.TransformPoint(.2f,.05f,-1));
+                    yield return new WaitForSeconds(.45f);
+                    session.Push(heavy,true);
+                    yield return Until(()=>heavy.PushProgress>.1f && !heavy.IsOpen,"client gradual push");
+                    yield return Until(()=>heavy.IsOpen,"client heavy open");
+                    Check(!heavy.OtherLeaf.IsOpen && heavy.OtherLeaf.SwingFraction==0,"client sees only right leaf");
                     Teleport(spawnPoint); yield return new WaitForSeconds(.45f);
                     session.ClaimGear(Cutters);
                     yield return Until(()=>Equipped==Cutters,"client took cutters");
@@ -344,12 +447,28 @@ namespace LastLecture
                 session.ClaimGear(host?Second:First);
                 yield return Until(()=>Equipped==(host?Second:First),"phone acquired");
                 yield return Until(()=>session.RadioPartner(session.Self)>=0,"paired phones");
-                if(host) Teleport(approach);
+                if(host)
+                {
+                    Teleport(approach);
+                    for(int i=0;i<80;i++) guard.Navigate(this,.02f);
+                    var motor=guard.GetComponent<CharacterController>();
+                    motor.enabled=false;
+                    guard.transform.position=approach+Vector3.back*2;
+                    motor.enabled=true;
+                    Physics.SyncTransforms();
+                }
                 yield return new WaitForSeconds(.5f);
                 Check(Vector3.Distance(Player.position,session.Students.First().Feet)>24,"outside voice range");
                 session.PublishVoice(Convert.ToBase64String(Enumerable.Repeat((byte)64,3200).ToArray()),true);
                 yield return Until(()=>voice.Receiving,"remote radio");
+                if(host) Check(Vector3.Distance(Heard(),approach)<.12f,"guard hears radio by receiver");
                 yield return new WaitForSeconds(.5f);
+                if(!host) session.SwitchRadio();
+                yield return Until(()=>session.RadioPartner(session.Self)<0,"radio off");
+                yield return new WaitForSeconds(.5f);
+                if(!host) session.SwitchRadio();
+                yield return Until(()=>session.RadioPartner(session.Self)>=0,"radio back on");
+                yield return new WaitForSeconds(.4f);
                 if(!host) session.DropGear(First);
                 yield return Until(()=>session.Placed(First),"phone shared");
                 Check(session.RadioPartner(session.Self)<0,"dropped phone disconnects radio");
@@ -393,7 +512,7 @@ namespace LastLecture
                 if(visuals) { Face((on+guard.transform.position)*.5f+Vector3.up*.83f); yield return ActionShot(prefix,"beam"); }
                 var bytes=Enumerable.Repeat((byte)64,3200).ToArray();
                 var avatar=new GameObject("speech").AddComponent<RemoteStudent>();
-                avatar.Initialize(12); avatar.SetPose(guard.transform.position+Vector3.right*4,0,StudentPose.Stand,0);
+                avatar.Initialize(12,0); avatar.SetPose(guard.transform.position+Vector3.right*4,0,StudentPose.Stand,0);
                 var field=typeof(LocalSession).GetField("avatars",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
                 var peers=(System.Collections.Generic.Dictionary<int,RemoteStudent>)field.GetValue(session);
                 peers.Add(12,avatar);
@@ -452,14 +571,19 @@ namespace LastLecture
                 block.SetActive(false);
                 foreach(var route in CampusWorld.Routes)
                 {
-                    Teleport(new Vector3(route.Sill.x,.05f,route.Sill.z-1));
+                    Teleport(new Vector3(route.Sill.x,route.Floor(true)+.05f,route.Sill.z-1));
                     Physics.SyncTransforms();
+                    controller.Move(Vector3.down*.14f);
+                    Check(controller.isGrounded && route.AtWindow(Player.position,true),"grounded approach "+route.Access);
                     if(route.Access!=Access.Vault) Check(!StartWindow(route,true),"blocked "+route.Access);
                     else
                     {
                         Check(StartWindow(route,true),"vault "+route.Sill);
                         if(Busy) AnimateMovement(2);
-                        Check(controller.enabled && Player.position.z>route.Sill.z,"vault lands");
+                        Check(controller.enabled && route.AtWindow(Player.position,false),"vault lands");
+                        Check(StartWindow(route,false),"vault return");
+                        if(Busy) AnimateMovement(2);
+                        Check(controller.enabled && route.AtWindow(Player.position,true),"vault lands outside");
                     }
                 }
                 Grab(); session.LadderAction("place");
@@ -489,8 +613,82 @@ namespace LastLecture
                 HideIn(door); if(Busy) AnimateMovement(1.2f);
                 Check(Hidden && !door.IsOpen && !Torch.enabled && session.Occupied(door.Id),"hidden");
                 if(visuals) { CampusWorld.UpdateLights(Player.position); yield return new WaitForSeconds(.5f); yield return ActionShot(prefix,"hidden"); }
+                PlaceGuard(door.transform.TransformPoint(0,.05f,2));
+                var hiddenFeet=Player.position;
+                CampusPatrol.HearRadio(hiddenFeet,session.Self,door);
+                Check(Vector3.Distance(Heard(),door.transform.TransformPoint(0,.05f,.75f))<.05f &&
+                    !guard.Locate(session.Self,StudentPose.Hidden,1,ref hiddenFeet),"radio draws guard without instant catch");
+                PlaceGuard(door.transform.TransformPoint(0,.05f,1.05f));
+                Check(guard.Locate(session.Self,StudentPose.Hidden,1,ref hiddenFeet),"radio reveals hiding place up close");
                 LeaveLocker(); if(Busy) AnimateMovement(1);
                 Check(!Busy && controller.enabled && !session.Occupied(door.Id),"left locker");
+                Teleport(heavy.transform.TransformPoint(.2f,.05f,-1));
+                session.Push(heavy,true);
+                session.AdvanceDoors(1.5f);
+                var hinge=heavy.GetComponentInChildren<DoorLeaf>().transform;
+                Check(!heavy.IsOpen && Mathf.Abs(Quaternion.Angle(Quaternion.identity,hinge.localRotation)-52.5f)<.2f,"heavy halfway");
+                session.Push(heavy,false);
+                yield return new WaitForSeconds(.4f);
+                Check(!heavy.IsOpen && Quaternion.Angle(Quaternion.identity,hinge.localRotation)<.1f,"push cancelled");
+                pressing=heavy;
+                pushEye=View.transform.localPosition;
+                pushStride=0;
+                session.Push(heavy,true);
+                for(int frame=1;frame<150;frame++)
+                {
+                    session.AdvanceDoors(.02f);
+                    PoseTime=heavy.PushProgress;
+                    Physics.SyncTransforms();
+                    FollowLeaf(.02f);
+                    if(frame==75) Check(heavy.transform.InverseTransformPoint(Player.position).z>.05f &&
+                        Pose==StudentPose.Push,"push follows moving leaf");
+                    if(frame==75)
+                    {
+                        heavy.PushFrame(out _,out var normal,out _);
+                        Check(Vector3.Dot(Player.right,normal)>.85f && View.transform.localPosition.y<pushEye.y,
+                            "push right shoulder and head lean");
+                        Check(!View.GetComponentsInChildren<Transform>().Any(t=>t.name=="Рука"),"push hides hands");
+                        StopPush();
+                        Check(View.transform.localPosition==pushEye,"push restores camera");
+                        yield return new WaitForSeconds(.4f);
+                        Check(heavy.SwingFraction>0 && heavy.SwingFraction<.5f,"push return stops short of player");
+                        pressing=heavy;
+                        session.Push(heavy,true);
+                        session.AdvanceDoors((.5f-heavy.PushProgress)*HingedDoor.PushDuration);
+                    }
+                }
+                Check(heavy.transform.InverseTransformPoint(Player.position).z>.72f,"push walks through threshold");
+                session.AdvanceDoors(.03f);
+                Check(heavy.IsOpen,"heavy full push");
+                var left=heavy.OtherLeaf;
+                Physics.SyncTransforms();
+                bool Solid(HingedDoor leaf) => Physics.Raycast(leaf.PassageCenter+Vector3.up-leaf.transform.forward,
+                    leaf.transform.forward,out var hit,1.35f) && hit.collider.GetComponentInParent<WorldAction>()?.Door==leaf;
+                Check(Solid(left) && !Solid(heavy) && left.SwingFraction==0,"right passage only");
+                Teleport(left.PassageCenter-left.transform.forward+Vector3.up*.05f);
+                session.Push(left,true); session.AdvanceDoors(3.01f);
+                Check(heavy.IsOpen && left.IsOpen,"second leaf opens independently");
+                heavy.Toggle(this);
+                yield return new WaitForSeconds(.65f);
+                Physics.SyncTransforms();
+                Check(Solid(heavy) && !Solid(left) && left.IsOpen,"left passage only");
+                var lab=FindObjectsByType<HingedDoor>().First(d=>d.Id.StartsWith("lab-"));
+                session.TryHandle(lab,0);
+                Check(lab.Checking && lab.Locked && !lab.IsOpen && lab.GetComponentInChildren<WorldAction>().Door==lab,"locked lab handle");
+                Teleport(locked.transform.TransformPoint(.1f,.05f,-1));
+                Message("");
+                pressing=locked; checkingElapsed=0;
+                session.TryHandle(locked,0);
+                WorkDoor();
+                Check(Notice!="Дверь заперта" && !locked.Prompt.Contains("заперта"),"no early locked notice");
+                yield return new WaitForSeconds(.29f);
+                var lever=locked.GetComponentInChildren<DoorLeaf>().transform.Find("Ось ручки");
+                Check(locked.Checking && Quaternion.Angle(Quaternion.identity,lever.localRotation)>1,"handle moves");
+                yield return new WaitForSeconds(.65f);
+                checkingElapsed=HingedDoor.CheckDuration;
+                WorkDoor();
+                Check(!pressing && Notice=="Дверь заперта","locked notice after attempt");
+                Check(!locked.Checking && !locked.IsOpen && Quaternion.Angle(Quaternion.identity,lever.localRotation)<.1f,"locked handle returns");
                 Teleport(approach);
                 StartRepair(unit); session.Cut("start");
                 Check(!repairing && session.Cutting<0,"no bypass without cutters");

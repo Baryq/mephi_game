@@ -77,7 +77,7 @@ namespace LastLecture
 
         public bool InPlace(Vector3 feet)
         {
-            return feet.z<-.25f && Mathf.Abs(feet.y)<.45f && Vector3.Distance(feet,CampusWorld.LadderPosition)<2.65f;
+            return feet.z<-.25f && Mathf.Abs(feet.y-CampusWorld.LadderPosition.y)<.45f && Vector3.Distance(feet,CampusWorld.LadderPosition)<2.65f;
         }
         public void Request(int id,string action)
         {

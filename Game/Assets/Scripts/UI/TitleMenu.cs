@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -7,7 +7,7 @@ namespace LastLecture
 {
     public sealed partial class CampusGame
     {
-        enum Page { Home, Network, Lobby, Settings, Loading }
+        enum Page { Home, Solo, Network, Lobby, Settings, Loading }
         Page page;
         Camera titleCamera;
         List<string> networks;
@@ -81,6 +81,7 @@ namespace LastLecture
             if(session.InRoom) page=Page.Lobby;
             else if(page==Page.Lobby) page=Page.Network;
             if(Input.GetKeyDown(KeyCode.Escape)) Back();
+            UpdateStudio();
             if(page==Page.Network && !session.Active && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)))
                 session.JoinRoom(invite);
         }
@@ -126,16 +127,22 @@ namespace LastLecture
                 ui.Text("ПОСЛЕДНЯЯ",x-5,y+155,671,106,82,Ivory,ui.Bold);
                 ui.Text("ЛЕКЦИЯ",x-6,y+232,570,118,98,Ivory,ui.Bold);
                 ui.Fill(x+413,y+319,13,13,SignalRed);
-                if(MenuItem("01","ОДИНОЧНАЯ ИГРА",x,y+397,true)) page=Page.Loading;
+                if(MenuItem("01","ОДИНОЧНАЯ ИГРА",x,y+397,true)) page=Page.Solo;
                 if(MenuItem("02","СЕТЕВАЯ ИГРА",x,y+464)) { page=Page.Network; networks=null; }
                 if(MenuItem("03","НАСТРОЙКИ",x,y+531)) page=Page.Settings;
                 if(MenuItem("04","ВЫХОД",x,y+598)) Application.Quit();
                 return;
             }
-            string title=page==Page.Settings?"НАСТРОЙКИ":page==Page.Lobby?"ЛОББИ":page==Page.Network?"СЕТЕВАЯ ИГРА":"ЗАГРУЗКА";
+            if(page==Page.Lobby || page==Page.Solo) DrawPicker(w-x-454,y+116);
+            string title=page==Page.Solo?"ОДИНОЧНАЯ ИГРА":page==Page.Settings?"НАСТРОЙКИ":page==Page.Lobby?"ЛОББИ":page==Page.Network?"СЕТЕВАЯ ИГРА":"ЗАГРУЗКА";
             ui.Text(title,x-3,y+125,620,85,54,Ivory,ui.Bold);
             if(page==Page.Loading) { ui.Text("Вход в кампус…",x,y+253,437,40,22,Gold); return; }
-            if(page==Page.Settings) DrawOptions(x,y+238);
+            if(page==Page.Solo)
+            {
+                ui.Text("Выберите персонажа и войдите в кампус.",x,y+223,462,44,21,Gold);
+                if(MenuItem("01","НАЧАТЬ ИГРУ",x,y+524,true)) page=Page.Loading;
+            }
+            else if(page==Page.Settings) DrawOptions(x,y+238);
             else if(page==Page.Network)
             {
                 if(networks==null) { networks=LocalSession.Interfaces(); network=0; }

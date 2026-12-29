@@ -7,6 +7,7 @@ namespace LastLecture
     internal sealed class PatrolBeam : MonoBehaviour
     {
         const int Samples=48;
+        readonly Vector3[] rays=new Vector3[Samples];
         readonly Vector3[] vertices=new Vector3[Samples+1];
         readonly Color[] colors=new Color[Samples+1];
         Mesh mesh;
@@ -22,9 +23,12 @@ namespace LastLecture
             shell.sharedMaterial=material;
             mesh=new Mesh {name="Конус фонаря"};
             mesh.MarkDynamic();
+            float radius=Mathf.Tan(lamp.spotAngle*.5f*Mathf.Deg2Rad);
             var triangles=new int[Samples*3];
             for(int i=0;i<Samples;i++)
             {
+                float a=i*2*Mathf.PI/Samples;
+                rays[i]=new Vector3(radius*Mathf.Cos(a),radius*Mathf.Sin(a),1).normalized;
                 triangles[i*3]=Samples;
                 triangles[i*3+1]=i;
                 triangles[i*3+2]=(i+1)%Samples;
@@ -35,19 +39,21 @@ namespace LastLecture
         void LateUpdate()
         {
             var game=CampusGame.Instance;
-            shell.enabled=game && game.Player && lamp.enabled && lamp.intensity>0 && (game.Player.position-transform.position).sqrMagnitude<3600;
-            if(!shell.enabled) return;
-            float radius=Mathf.Tan(lamp.spotAngle*.5f*Mathf.Deg2Rad);
+            var origin=transform.position;
+            bool draw=game && game.Player && lamp.enabled && lamp.intensity>0 && (game.Player.position-origin).sqrMagnitude<3600;
+            if(shell.enabled!=draw) shell.enabled=draw;
+            if(!draw || !UnityEngine.Rendering.OnDemandRendering.willCurrentFrameRender) return;
+            var rotation=transform.rotation;
+            float range=lamp.range;
             colors[Samples]=Color.white;
             for(int i=0;i<Samples;i++)
             {
-                float a=i*2*Mathf.PI/Samples;
-                var dir=new Vector3(radius*Mathf.Cos(a),radius*Mathf.Sin(a),1).normalized;
-                float length=lamp.range;
-                if(Physics.Raycast(transform.position,transform.TransformDirection(dir),out var hit,length) && hit.transform!=game.Player)
+                var dir=rays[i];
+                float length=range;
+                if(Physics.Raycast(origin,rotation*dir,out var hit,length) && hit.transform!=game.Player)
                     length=hit.distance;
                 vertices[i]=dir*length;
-                colors[i]=new Color(1,1,1,1-length/lamp.range);
+                colors[i]=new Color(1,1,1,1-length/range);
             }
             mesh.vertices=vertices; mesh.colors=colors;
             mesh.RecalculateBounds();

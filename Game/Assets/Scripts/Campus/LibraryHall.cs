@@ -68,8 +68,8 @@ namespace LastLecture
                 for(int i=0;i<8;i++)
                 {
                     float z=-7.65f+i*2.96f;
-                    Detail(V(s*9.34f,1.64f,z),V(.14f,1.88f,2.94f),ice);
-                    Detail(V(s*9.25f,1.64f,z),V(.06f,1.74f,2.84f),litGlass);
+                    Detail(V(s*9.34f,2.54f,z),V(.14f,.08f,2.94f),ice);
+                    
                     Detail(V(s*9.19f,1.64f,z),V(.08f,1.74f,.043f),ice);
                     Detail(V(s*9.14f,1.64f,z+1.23f),V(.14f,1.84f,.47f),mint);
                     Sill(V(s*9.09f,.7f,z),V(.47f,.08f,2.93f),ice);
